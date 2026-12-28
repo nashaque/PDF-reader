@@ -79,7 +79,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 The desktop test (Linux only) needs `tauri-driver`, `webkit2gtk-driver`, `xdotool` and `qpdf`:
 
 ```bash
-npx tauri build --no-bundle && xvfb-run -a npm run test:desktop
+npx tauri build --no-bundle && dbus-run-session -- xvfb-run -a npm run test:desktop
 ```
 
 ## Project layout

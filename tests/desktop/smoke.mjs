@@ -243,6 +243,27 @@ try {
     execFileSync('qpdf', ['--check', signed], { stdio: 'pipe' });
   });
 
+  await step('a second launch hands its file to the running window', async () => {
+    const second = spawn(app, [join(docs, 'large.pdf')], { env, cwd: home, stdio: 'ignore' });
+    const exited = new Promise((r) => second.on('exit', r));
+    await until('the file in the first window', async () => (await text('.reader .title')).includes('large.pdf'));
+    if ((await Promise.race([exited, sleep(5000).then(() => 'still running')])) === 'still running') {
+      second.kill();
+      throw new Error('the second process kept running');
+    }
+  });
+
+  await step('closing with unsaved notes asks first', async () => {
+    await press('Notes');
+    await press('Comment on this page');
+    await until('unsaved marker', async () => (await count('.dirty')) === 1);
+    await js(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' })`);
+    await until('the question', async () => (await text('dialog.modal')).includes('not yet written'));
+    await press('Cancel');
+    await sleep(500);
+    if ((await count('.reader')) !== 1) throw new Error('the window closed despite Cancel');
+  });
+
   await step('a 500-page document opens and stays light', async () => {
     await quit();
     const started = await launch(join(docs, 'large.pdf'));

@@ -1,0 +1,61 @@
+# Test report
+
+Date: 2026-12-28 (UTC). Test machine: Ubuntu 24.04 container, no physical display.
+
+## Summary
+
+| Suite | Result |
+|---|---|
+| Unit tests (Vitest) | 28 passed |
+| Rust tests | 3 passed |
+| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 25 passed |
+| Real desktop app on Linux (release build, WebKitGTK, under Xvfb) | 15 passed |
+| GitHub Actions, commit `38b68de` | Passed on Windows and Linux (tests and installer builds) |
+| Running on Windows | **Not tested** |
+
+"Browser" below means the UI running in Chromium with browser storage in place of the file system. "Desktop" means the real Linux app, driven through WebDriver, with native dialogs operated by `xdotool`.
+
+## Live test items from the brief
+
+| Item | Result | How it was checked |
+|---|---|---|
+| PDF loads and scrolls | Pass | Desktop and browser. 500-page file: opened in about 2 s from app launch, 2 to 10 page canvases alive. Scroll smoothness measured in headless Chromium only (median frame 16.7 ms); not judged by eye on real hardware. |
+| Reader and book modes toggle | Pass | Desktop and browser |
+| Mode persists per document | Pass | Desktop (across restart) and browser |
+| Spreads render correctly, cover alone | Pass | Desktop and browser, positions measured |
+| Highlight and quote-to-note | Pass | Desktop (selection set by script) and browser (mouse selection) |
+| Note persistence | Pass | Desktop: written into the file and restored after restart. Browser: restored from the file alone with the database deleted |
+| Category create, assign, filter | Pass | Desktop (checkbox assign) and browser (checkbox and drag) |
+| Merge produces a valid PDF | Pass | Desktop, output checked with `qpdf --check` and page count |
+| Split produces valid PDFs | Pass | Desktop, same checks |
+| Sign produces a valid PDF | Pass | Desktop (typed signature); browser (drawn and typed); placement unit-tested at four page rotations |
+| Responsive layout | Pass with a caveat | Browser at 360, 600, 768 and 1440 px: nothing clipped. At 360 px the toolbar wraps to about 40% of a 640 px tall window |
+| Book mode falls back to one page when narrow | Pass | Browser |
+
+## Other checks
+
+| Check | Result |
+|---|---|
+| Print | Pass on Linux: two chosen pages printed to a PDF file through the system dialog. No physical printer |
+| Webview cannot read files the user did not choose | Pass (desktop) |
+| Second launch opens the file in the running window | Pass (desktop) |
+| Closing with unsaved notes asks first | Pass (desktop, Cancel path) |
+| Accessibility scan (axe, WCAG 2.1 A and AA rules), light and dark | No violations found (browser; the pdf.js text layer is excluded) |
+
+## Found during testing and fixed
+
+- Highlights and comments were not drawn, because pdf.js 6 removed a method the overlay used.
+- The active highlight hid the text under it.
+- Print did nothing in the desktop app, although the browser test passed: `window.print()` is silently ignored by WebKitGTK.
+
+Review agents found further problems after each milestone, including ways to lose data; they are listed in `DECISIONS.md` with their fixes. The later fixes are covered by the suites above, but did not get a second review.
+
+## Not tested
+
+- **Windows at run time**: rendering, dialogs, printing, saving, file associations, the installer.
+- Installing or running the `.deb` and AppImage (the desktop tests ran the release binary directly).
+- Dragging files from a file manager onto the window.
+- Full screen in the desktop app.
+- Password-protected and digitally signed PDFs through the UI.
+- Screen readers, touch screens, high-DPI displays.
+- Large real-world PDFs (scans, hundreds of megabytes, unusual fonts). Test files are small and generated.
