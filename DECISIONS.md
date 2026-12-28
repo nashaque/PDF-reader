@@ -35,3 +35,11 @@ A separate review agent reported nine issues; all were fixed. The serious ones: 
 - **Safety.** Password-protected files are never rewritten. Signed files and files changed by another program prompt first. Saving re-reads the current file, so outside changes are preserved.
 - **Printing** renders pages from a temporary copy that includes the current notes, at 150 dpi, so what prints matches what is on screen.
 - **Found by testing:** pdf.js 6 removed `convertToViewportRectangle`; and a `z-index` on the overlay stopped highlights blending with the text.
+
+## 2026-12-28: Milestone 4, library
+
+- **Own pointer-based drag and drop.** Tauri's native file drop disables HTML5 drag and drop on Windows, and the native drop is needed to get file paths. Dragging documents onto categories (and categories onto each other) therefore uses pointer events. Every drag action has a keyboard route: a checkbox menu per document.
+- **Categories are tags.** A document can be in several; selecting a parent includes its subcategories. Deleting a category never deletes documents.
+- **Existing annotations are read when a file is added**, so counts and search cover notes made earlier or on another machine.
+- **Search** matches name, path, category names and note text. It does not index the full text of PDFs.
+- **Long lists** show 100 rows with "Show more" instead of virtualizing.
