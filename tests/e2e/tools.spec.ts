@@ -61,10 +61,12 @@ test('signs by drawing and by typing', async ({ page }) => {
   await page.mouse.move(pad.x + 200, pad.y + 90, { steps: 8 });
   await page.mouse.up();
   const box = page.getByRole('group', { name: /Signature position/ });
-  const before = (await box.boundingBox())!;
+  // Measured against the page preview, which may itself still move on screen.
+  const height = () => box.evaluate((el) => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top);
   await box.focus();
+  const before = await height();
   await page.keyboard.press('Shift+ArrowUp');
-  expect((await box.boundingBox())!.y).toBeLessThan(before.y);
+  await expect.poll(height).toBeLessThan(before);
   await page.getByRole('button', { name: 'Save signed copy…' }).click();
   await expect(page.getByText('Saved sample-signed.pdf.')).toBeVisible();
 
