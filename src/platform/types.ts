@@ -9,6 +9,8 @@ export interface Platform {
   pickPdfs(multiple: boolean): Promise<string[]>;
   pickFolder(): Promise<string[]>;
   pickSavePath(defaultName: string): Promise<string | null>;
+  /** Asks for a folder and returns unused file names in it for split output. */
+  pickOutputs(baseName: string, count: number): Promise<string[]>;
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, bytes: Uint8Array): Promise<FileStamp>;
   /** Resolves to null when the file no longer exists. */

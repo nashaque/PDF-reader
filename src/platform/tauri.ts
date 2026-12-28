@@ -7,6 +7,7 @@ export const tauriPlatform: Platform = {
   pickPdfs: (multiple) => invoke('pick_pdfs', { multiple }),
   pickFolder: () => invoke('pick_folder'),
   pickSavePath: (defaultName) => invoke('pick_save_path', { defaultName }),
+  pickOutputs: (baseName, count) => invoke('pick_outputs', { baseName, count }),
   readFile: async (path) => new Uint8Array(await invoke<ArrayBuffer>('read_file', { path })),
   writeFile: (path, bytes) =>
     invoke<FileStamp>('write_file', bytes, { headers: { path: encodeURIComponent(path) } }),

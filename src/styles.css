@@ -154,3 +154,23 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
   .library { flex-direction: column; }
   .categories { width: auto; max-height: 35%; border-right: 0; border-bottom: 1px solid var(--border); }
 }
+
+.tools { flex: 1; overflow: auto; padding: 12px; }
+.tool { max-width: 900px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.tool fieldset { border: 1px solid var(--border); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.file-list li { margin-bottom: 4px; }
+.file-list span { display: inline-block; min-width: min(280px, 60vw); overflow-wrap: anywhere; }
+.pages { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pages li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; user-select: none; }
+.pages li.drop { outline: 3px dashed var(--accent); }
+.thumb-frame { min-height: 170px; display: flex; align-items: center; }
+.thumb { display: block; max-width: 100%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.3); }
+.pages button { padding: 2px 8px; }
+.signature-pad { width: 100%; max-width: 450px; aspect-ratio: 3; background: #fff; border: 1px dashed #50576a; border-radius: 6px; touch-action: none; cursor: crosshair; }
+.sign-stage { position: relative; width: 420px; max-width: 100%; }
+.sign-stage .thumb { width: 100% !important; }
+.signature-box { position: absolute; cursor: move; touch-action: none; outline: 1px dashed #1d4fb8; }
+.signature-box:focus-visible { outline: 3px solid #1d4fb8; }
+.signature-box img { display: block; width: 100%; }
+.result { min-height: 1.5em; display: flex; gap: 8px; align-items: center; }

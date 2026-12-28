@@ -49,6 +49,7 @@ export const memoryPlatform: Platform = {
   pickPdfs: (multiple) => chooseFiles(multiple),
   pickFolder: () => chooseFiles(true, true),
   pickSavePath: async (name) => `/saved/${name}`,
+  pickOutputs: async (base, count) => Array.from({ length: count }, (_, i) => `/saved/${base}-${i + 1}.pdf`),
   async readFile(path) {
     const hit = await match(path);
     if (!hit) throw new Error('File not found');

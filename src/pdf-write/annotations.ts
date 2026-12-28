@@ -169,7 +169,6 @@ function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
     Contents: PDFHexString.fromText(note.body),
     PDFR_Data: PDFHexString.fromText(JSON.stringify(data)),
     C: color,
-    P: page.ref,
     F: 4, // Print
   };
 

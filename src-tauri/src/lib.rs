@@ -70,6 +70,26 @@ async fn pick_save_path(app: tauri::AppHandle, default_name: String) -> Option<S
     app.state::<Access>().grant([path]).pop()
 }
 
+/// Names for split output in a folder of the user's choice. Existing files are
+/// never chosen, so nothing is overwritten without being asked about.
+#[tauri::command]
+async fn pick_outputs(app: tauri::AppHandle, base_name: String, count: usize) -> Vec<String> {
+    let Some(dir) = app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
+        return Vec::new();
+    };
+    app.state::<Access>().grant(output_paths(&dir, &base_name, count.min(MAX_FOLDER_FILES)))
+}
+
+fn output_paths(dir: &Path, base: &str, count: usize) -> Vec<PathBuf> {
+    // The name comes from the webview: keep it a single path component.
+    let base: String = base.chars().map(|c| if "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
+    (1..)
+        .map(|i| dir.join(format!("{base}-{i}.pdf")))
+        .filter(|p| !p.exists())
+        .take(count)
+        .collect()
+}
+
 #[tauri::command]
 async fn read_file(path: String, access: State<'_, Access>) -> Result<Response, String> {
     let path = access.check(&path)?;
@@ -145,6 +165,7 @@ pub fn run() {
             pick_pdfs,
             pick_folder,
             pick_save_path,
+            pick_outputs,
             read_file,
             write_file,
             stat_file,
@@ -152,4 +173,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running the application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn split_outputs_stay_in_the_folder_and_skip_existing_files() {
+        let dir = std::env::temp_dir().join(format!("pdfr-split-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(".._x-1.pdf"), b"keep").unwrap();
+        let paths = output_paths(&dir, "../x", 2);
+        assert_eq!(paths, [dir.join(".._x-2.pdf"), dir.join(".._x-3.pdf")]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -5,6 +5,7 @@ fn main() {
             "pick_pdfs",
             "pick_folder",
             "pick_save_path",
+            "pick_outputs",
             "read_file",
             "write_file",
             "stat_file",

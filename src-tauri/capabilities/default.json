@@ -11,6 +11,7 @@
     "allow-pick-pdfs",
     "allow-pick-folder",
     "allow-pick-save-path",
+    "allow-pick-outputs",
     "allow-read-file",
     "allow-write-file",
     "allow-stat-file",

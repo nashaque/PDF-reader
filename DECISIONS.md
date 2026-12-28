@@ -43,3 +43,10 @@ A separate review agent reported nine issues; all were fixed. The serious ones: 
 - **Existing annotations are read when a file is added**, so counts and search cover notes made earlier or on another machine.
 - **Search** matches name, path, category names and note text. It does not index the full text of PDFs.
 - **Long lists** show 100 rows with "Show more" instead of virtualizing.
+
+## 2026-12-28: Milestone 5, document tools
+
+- **All tools write new files**, chosen in a save dialog; inputs are never changed. Multi-file splits go to a chosen folder under names that do not yet exist.
+- **Signing is visual only.** A drawn or typed signature becomes an image in the page content. It is not a certificate signature, and the screen says so. Placement is computed per page rotation and tested at 0, 90, 180 and 270 degrees.
+- **Merge, split and reorganize copy pages into a new document**, which drops bookmarks and interactive form structure. Preserving them was judged out of scope.
+- **Verification** of tool output uses pdf.js (a different parser from the one that wrote it) and `qpdf --check`.
