@@ -139,7 +139,8 @@ try {
     await press('Notes');
     await selectLine(4);
     await press('Quote selection');
-    await until('two notes', async () => (await count('.panel .note')) === 2);
+    await until('two highlights', async () => (await count('.panel .note')) === 2);
+    await until('the quote in the pad', () => js(`return document.querySelector('.pad').value.includes('Line 4 of page 1')`));
   });
   await screenshot('notes');
 
@@ -164,8 +165,22 @@ try {
     await launch(sample);
     await until('book view restored', () => js(`return document.querySelector('.reader.mode-book') !== null`));
     await press('Notes');
-    await until('two notes', async () => (await count('.panel .note')) === 2);
+    await until('two highlights', async () => (await count('.panel .note')) === 2);
+    await until('the pad', () => js(`return document.querySelector('.pad').value.includes('Line 4 of page 1')`));
+  });
+
+  await step('exports the pad through the native dialog', async () => {
+    const out = join(docs, 'pad.md');
+    await press('Export .md');
+    await fileDialog(out);
+    await until('file written', () => existsSync(out));
+    if (!readFileSync(out, 'utf8').includes('Line 4 of page 1')) throw new Error('the export lacks the quote');
     await press('Close notes panel');
+  });
+
+  await step('library data stays under the identifier used before the rename', async () => {
+    const data = join(home, 'data', 'io.github.nashaque.pdfreader');
+    if (!existsSync(data)) throw new Error(`nothing at ${data}`);
   });
 
   await step('the webview cannot read files the user did not choose', async () => {
@@ -254,7 +269,7 @@ try {
   });
 
   await step('closing with unsaved notes asks first', async () => {
-    await press('Notes');
+    await until('comments button', () => js(`const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Comments')); b?.click(); return !!b;`));
     await press('Comment on this page');
     await until('unsaved marker', async () => (await count('.dirty')) === 1);
     await js(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' })`);
@@ -276,9 +291,19 @@ try {
     return `${open} ms from launch, ${canvases} canvases`;
   });
 
+  await step('image decoders load from inside the app', async () => {
+    const found = await call('POST', `${session}/execute/async`, {
+      script: `const done = arguments[arguments.length - 1];
+        Promise.all(['wasm/openjpeg.wasm', 'wasm/jbig2.wasm'].map((f) => fetch(new URL('pdfjs/' + f, document.baseURI))
+          .then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)))).then(() => done('ok'), (e) => done(String(e)));`,
+      args: [],
+    });
+    if (found !== 'ok') throw new Error(found);
+  });
+
   await step('prints the chosen pages through the system dialog', async () => {
     await press('Print');
-    await js(`document.querySelector('dialog input').value = '1-2'`);
+    await until('the page range box', () => js(`const i = document.querySelector('dialog input'); if (!i) return false; i.value = '1-2'; return true;`));
     await press('OK');
     const dialog = await until('print dialog', () => xdo('search', '--onlyvisible', '--name', '^Print').split('\n')[0], 30000);
     await sleep(1000);
