@@ -120,6 +120,17 @@ export async function replaceNotes(docId: string, next: Note[]) {
   await tx.done;
 }
 
+/** Notes and pad change together, so a crash cannot keep one and lose the other. */
+export async function storeNotes(docId: string, next: Note[], pad: string) {
+  const tx = (await db()).transaction(['notes', 'docs'], 'readwrite');
+  const notes = tx.objectStore('notes');
+  for (const key of await notes.index('docId').getAllKeys(docId)) await notes.delete(key);
+  for (const note of next) await notes.put({ ...note, docId });
+  const doc = await tx.objectStore('docs').get(docId);
+  if (doc) await tx.objectStore('docs').put({ ...doc, pad });
+  await tx.done;
+}
+
 export const listCategories = async () => (await db()).getAll('categories');
 export const putCategory = async (c: Category) => void (await (await db()).put('categories', c));
 

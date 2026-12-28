@@ -7,6 +7,8 @@ fn main() {
             "pick_save_path",
             "pick_outputs",
             "read_file",
+            "read_range",
+            "export_text",
             "write_file",
             "stat_file",
             "take_pending_files",

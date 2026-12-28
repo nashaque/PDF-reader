@@ -132,13 +132,15 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .toast-host { position: fixed; left: 50%; bottom: 56px; translate: -50% 0; z-index: 20; }
 .toast { display: flex; align-items: center; gap: 10px; white-space: nowrap; padding: 6px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
 
-/* A page not drawn yet shows its number on a gently pulsing sheet. */
-.pdfViewer .page:not(:has(canvas)) { background: #f2f2f2; animation: sheet 1.4s ease-in-out infinite alternate; }
-.pdfViewer .page:not(:has(canvas))::after { content: attr(data-page-number); position: absolute; inset: 0; display: grid; place-items: center; color: #555; font-size: 1.6rem; }
-@keyframes sheet { to { background: #e2e2e2; } }
+/* A page not drawn yet shows its number. Only the one being drawn pulses:
+   animating every waiting page would slow everything else down. */
+.pdfViewer .page:not([data-loaded]) { background: #f2f2f2; }
+.pdfViewer .page:not([data-loaded])::after { content: attr(data-page-number); position: absolute; inset: 0; display: grid; place-items: center; color: #555; font-size: 1.6rem; }
+.pdfViewer .page.loading { animation: sheet 1.4s ease-in-out infinite alternate; }
+@keyframes sheet { from { background: #f2f2f2; } to { background: #e2e2e2; } }
 .pdfr-layer .flash { animation: flash 0.45s ease-in-out 3; }
 @keyframes flash { 50% { scale: 1.12; filter: brightness(0.75); } }
-@media (prefers-reduced-motion: reduce) { .pdfViewer .page, .pdfr-layer .flash { animation: none !important; } .pdfr-layer .flash { outline: 3px solid #1d4fb8; } }
+@media (prefers-reduced-motion: reduce) { .pdfViewer .page.loading, .pdfr-layer .flash { animation: none !important; } .pdfr-layer .flash { outline: 3px solid #1d4fb8; } }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .panel ul { list-style: none; margin: 0; padding: 0; }
 .note { border: 1px solid var(--border); border-left: 6px solid; border-radius: 6px; padding: 6px; margin-bottom: 8px; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Note } from '../pdf-write/types';
-import { activeNote, editNote, notes, removeNote } from '../reader/notes';
+import { activeNote, editNote, freshComment, notes, removeNote } from '../reader/notes';
 import { inReadingOrder } from '../reader/pad';
 import { confirmAction } from '../ui/dialog';
 import { ColorSelect, SidePanel } from './shared';
@@ -32,10 +32,9 @@ function Comment({ note, active, onReveal }: { note: Note; active: boolean; onRe
       focusViewer();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      // A new, still empty comment is taken back altogether.
-      if (!before.current && note.createdAt === note.updatedAt) removeNote(note.id);
+      // A comment just placed is taken back; an older one gets its text back.
+      if (freshComment.id === note.id) removeNote(note.id);
       else if (note.body !== before.current) editNote(note.id, { body: before.current });
-      if (!before.current && note.body === '') removeNote(note.id);
       activeNote.value = null;
       focusViewer();
     }
@@ -63,6 +62,9 @@ function Comment({ note, active, onReveal }: { note: Note; active: boolean; onRe
           activeNote.value = note.id;
         }}
         onKeyDown={onKey}
+        onBlur={() => {
+          if (freshComment.id === note.id) freshComment.id = '';
+        }}
         onInput={(e) => editNote(note.id, { body: e.currentTarget.value })}
       />
     </li>

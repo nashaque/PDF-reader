@@ -36,6 +36,9 @@ export async function isEncrypted(pdf: pdfjsLib.PDFDocumentProxy) {
   return !!(info as { EncryptFilterName?: string }).EncryptFilterName;
 }
 
+/** No more than the shell returns from one read (see `read_range`). */
+const PIECE = 8 << 20;
+
 /**
  * Feeds pdf.js from the disk a piece at a time, so the first page does not wait
  * for the whole file. Once `bytes` is set, requests are served from memory.
@@ -54,10 +57,22 @@ export class FileSource extends pdfjsLib.PDFDataRangeTransport {
   requestDataRange(begin: number, end: number) {
     // pdf.js takes ownership of each chunk, so it must be a copy.
     if (this.bytes) return this.onDataRange(begin, this.bytes.slice(begin, end));
-    this.read(begin, end - begin).then(
+    this.readAll(begin, end - begin).then(
       (chunk) => this.onDataRange(begin, chunk),
       (error) => this.onFailure(error),
     );
+  }
+
+  /** One object, such as a scanned page, can exceed what a single read returns. */
+  private async readAll(begin: number, length: number) {
+    const out = new Uint8Array(length);
+    for (let done = 0; done < length; done += PIECE) {
+      const want = Math.min(PIECE, length - done);
+      const piece = await this.read(begin + done, want);
+      if (piece.length !== want) throw new Error('The file changed while it was being read.');
+      out.set(piece, done);
+    }
+    return out;
   }
 
   /** Hands pdf.js everything, after which the file on disk is not read again. */
@@ -71,7 +86,9 @@ export class FileSource extends pdfjsLib.PDFDataRangeTransport {
 export async function loadPdf(source: Uint8Array | FileSource) {
   let cancelled = false;
   let password: string | undefined;
-  let failure: unknown;
+  // Destroying a task does not settle its promise, so a failed read needs its own.
+  let fail: (error: unknown) => void = () => {};
+  const readFailed = new Promise<never>((_, reject) => (fail = reject));
   const { data, ...options } = documentOptions(source instanceof FileSource ? new Uint8Array() : source);
   const task = pdfjsLib.getDocument(
     source instanceof FileSource
@@ -80,7 +97,7 @@ export async function loadPdf(source: Uint8Array | FileSource) {
   );
   if (source instanceof FileSource) {
     source.onFailure = (error) => {
-      failure = error;
+      fail(error instanceof Error ? error : new Error(String(error)));
       void task.destroy();
     };
   }
@@ -96,9 +113,9 @@ export async function loadPdf(source: Uint8Array | FileSource) {
     }
   };
   try {
-    const pdf = await task.promise;
+    const pdf = await Promise.race([task.promise, readFailed]);
     return { pdf, password };
   } catch (error) {
-    throw cancelled ? new CancelledError() : (failure ?? error);
+    throw cancelled ? new CancelledError() : error;
   }
 }

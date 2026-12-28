@@ -1,6 +1,6 @@
 // Writing notes into the PDF file.
 import { signal } from '@preact/signals';
-import { docByPath, newDoc, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
+import { docByPath, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
 import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
 import { alertUser, choose, confirmAction } from '../ui/dialog';
@@ -11,6 +11,9 @@ import { exclusive, session, updateDoc, type Session } from './session';
 export const saving = signal(false);
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Protected files keep their notes only here, so any note at all counts. */
+const holdsNotes = async (doc: DocRecord) => doc.dirty || !!doc.pad || (await notesFor(doc.id)).length > 0;
 
 /** A file without an identifier gets a new fingerprint when rewritten. */
 async function newFingerprint(bytes: Uint8Array) {
@@ -95,9 +98,9 @@ async function saveCopy(open: Session): Promise<boolean> {
   if (!path) return false;
   if (path === open.doc.path) return saveInPlace(open);
   const existing = await docByPath(path);
-  if (existing?.dirty) {
+  if (existing && (await holdsNotes(existing))) {
     const go = await confirmAction(
-      `${existing.name} has notes that were never saved into it. Replacing the file discards them.`,
+      `${existing.name} has highlights or notes of its own. Replacing the file discards them.`,
       'Replace',
     );
     if (!go) return false;
@@ -141,7 +144,7 @@ async function cleanCopy(open: Session): Promise<boolean> {
     return false;
   }
   const existing = await docByPath(path);
-  if (existing && (existing.dirty || existing.pad)) {
+  if (existing && (await holdsNotes(existing))) {
     const go = await confirmAction(`${existing.name} has its own notes. Replacing the file discards them.`, 'Replace');
     if (!go) return false;
   }

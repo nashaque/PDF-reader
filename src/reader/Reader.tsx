@@ -12,7 +12,7 @@ import { save, saveAs, saving } from './save';
 import { alertUser } from '../ui/dialog';
 import type { DocRecord } from '../db/db';
 import type { Note } from '../pdf-write/types';
-import { loading, session, updateDoc, type Session } from './session';
+import { loading, pageDrawn, session, updateDoc, type Session } from './session';
 import { PdfView } from './view';
 
 const page = signal(1);
@@ -143,6 +143,7 @@ function DocumentView({ open }: { open: Session }) {
       { viewMode: doc.viewMode, pageFlow: doc.pageFlow, scale: scaleOf(doc), page: doc.lastPage },
       {
         onReady: () => containerRef.current?.focus({ preventScroll: true }),
+        onDrawn: pageDrawn,
         onPage: (n) => {
           page.value = n;
           updateDoc({ lastPage: n });

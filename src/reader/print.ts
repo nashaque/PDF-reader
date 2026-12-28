@@ -28,11 +28,12 @@ export async function printDocument() {
     const pages = parsePages(spec, total);
     cleanUp();
     let pdf = open.pdf;
-    if (!open.encrypted) {
+    // Unless the notes are loaded, rewriting would strip the file's own highlights.
+    if (!open.encrypted && open.ready) {
       const { bytes } = await pdfTask('writeAnnotations', await platform.readFile(open.doc.path), notes.value, pad.value);
       loadingTask = pdfjsLib.getDocument(documentOptions(bytes));
       pdf = await loadingTask.promise;
-    } else if (notes.value.length) {
+    } else if (open.encrypted && notes.value.length) {
       await alertUser('Notes on password-protected PDFs cannot be printed. The pages will print without them.');
     }
     for (const number of pages) {

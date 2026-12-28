@@ -36,6 +36,7 @@ export interface ViewSettings {
 
 export interface ViewCallbacks {
   onReady(): void;
+  onDrawn(): void;
   onPage(page: number): void;
   onScale(scale: number, preset: string | undefined): void;
   onFindResult(current: number, total: number, notFound: boolean): void;
@@ -97,6 +98,7 @@ export class PdfView {
     on('pagerendered', (e) => {
       this.draw(this.pageView(e.pageNumber));
       this.trimCanvases();
+      callbacks.onDrawn();
     });
     on('updatefindcontrolstate', (e) =>
       callbacks.onFindResult(e.matchesCount.current, e.matchesCount.total, e.state === 1),

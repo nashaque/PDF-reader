@@ -1,6 +1,6 @@
 // The document currently open in the reader.
 import { signal } from '@preact/signals';
-import { docByPath, docsByFingerprint, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
+import { docByPath, docsByFingerprint, newDoc, notesFor, patchDoc, putDoc, storeNotes, type DocRecord } from '../db/db';
 import type { AnnotationReport } from '../pdf-write/annotations';
 import { pdfTask, resetPdfWorker } from '../pdf-write/client';
 import type { Note } from '../pdf-write/types';
@@ -66,6 +66,7 @@ async function loadNotes(
   const localPad = doc.pad ?? '';
   if (!report) {
     const moved = migrateNotes(local, localPad);
+    await storeNotes(doc.id, moved.notes, moved.pad);
     return { notes: moved.notes, pad: moved.pad, annotationIds: [], signed: false, dirty: doc.dirty };
   }
 
@@ -74,8 +75,9 @@ async function loadNotes(
   const lostNotes = fileChanged && !report.notes.length && local.length > 0;
   const lostPad = fileChanged && !report.pad && localPad !== '';
   const stored = local.length > 0 || localPad !== '';
-  let useLocal = encrypted ? stored : doc.dirty || lostNotes || lostPad;
-  if (useLocal && !encrypted && differentContent) {
+  let keepNotes = encrypted ? stored : doc.dirty || lostNotes;
+  let keepPad = encrypted ? stored : doc.dirty || lostPad;
+  if ((keepNotes || keepPad) && !encrypted && differentContent) {
     const picked = await choose(
       'The file at this location has different contents from the one your unsaved notes and highlights were made on. Put them on this file?',
       [
@@ -83,16 +85,15 @@ async function loadNotes(
         { label: 'Keep them', value: 'keep', primary: true },
       ],
     );
-    useLocal = picked !== 'discard';
+    if (picked === 'discard') keepNotes = keepPad = false;
   }
-  const from = useLocal ? { notes: local, pad: localPad } : report;
-  const moved = migrateNotes(from.notes, from.pad);
-  await replaceNotes(doc.id, moved.notes);
+  const moved = migrateNotes(keepNotes ? local : report.notes, keepPad ? localPad : report.pad);
+  await storeNotes(doc.id, moved.notes, moved.pad);
   return {
     ...report,
     notes: moved.notes,
     pad: moved.pad,
-    dirty: (useLocal || moved.moved) && !encrypted,
+    dirty: (keepNotes || keepPad || moved.moved) && !encrypted,
   };
 }
 
@@ -108,6 +109,17 @@ function within<T>(work: Promise<T>): Promise<T> {
     work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
+
+let drawn = () => {};
+/** The viewer reports its first drawn page. */
+export const pageDrawn = () => drawn();
+
+/** Reading a big file whole keeps the window busy, so the first page goes first. */
+const firstPage = () =>
+  new Promise<void>((resolve) => {
+    drawn = resolve;
+    setTimeout(resolve, 5000);
+  });
 
 let latestRequest = 0;
 
@@ -151,10 +163,16 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
     activeNote.value = null;
     session.value = { doc: { ...record, openedAt }, pdf, encrypted, signed: false, hidden: [], ready: false };
     loading.value = false;
+    const waited = firstPage();
     visible = true;
     shown(true);
 
+    await waited;
     const bytes = await within(platform.readFile(path));
+    const now = await platform.statFile(path);
+    if (!now || now.size !== stamp.size || now.modifiedMs !== stamp.modifiedMs || bytes.length !== stamp.size) {
+      throw new Error('The file changed while it was being opened.');
+    }
     let report: AnnotationReport | null = null;
     try {
       report = await within(pdfTask('readAnnotations', bytes, encrypted ? (password ?? '') : undefined));

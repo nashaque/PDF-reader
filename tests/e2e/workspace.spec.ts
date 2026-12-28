@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { concatTransformationMatrix, drawObject, PDFDocument, PDFName, popGraphicsState, pushGraphicsState } from '@cantoo/pdf-lib';
 import { openFile, watchErrors } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -120,4 +121,34 @@ test('Esc steps back one thing at a time in full screen, keeping the place', asy
   await page.keyboard.press('Escape'); // leaves full screen
   await expect(bar).toBeInViewport();
   await expect.poll(async () => (await place()).n).toBe(before.n);
+});
+
+test('opens a page image larger than one read returns', async ({ page }) => {
+  const doc = await PDFDocument.create();
+  const [width, height] = [4200, 4200];
+  const pixels = new Uint8Array(width * height).fill(200);
+  const image = doc.context.register(
+    doc.context.stream(pixels, { Type: 'XObject', Subtype: 'Image', Width: width, Height: height, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }),
+  );
+  const sheet = doc.addPage([400, 400]);
+  sheet.node.setXObject(PDFName.of('Im0'), image);
+  sheet.pushOperators(pushGraphicsState(), concatTransformationMatrix(400, 0, 0, 400, 0, 0), drawObject('Im0'), popGraphicsState());
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Reader', exact: true }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open a PDF' }).click();
+  await (await chooser).setFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
+  await expect(page.getByRole('button', { name: 'Annotate' })).toBeEnabled({ timeout: 20_000 });
+  await expect(page.locator('.page[data-page-number="1"] canvas')).toBeVisible();
+});
+
+test('Esc on an older empty comment keeps it', async ({ page }) => {
+  await openFile(page, 'sample');
+  await page.getByRole('button', { name: /^Comments/ }).click();
+  await page.getByRole('button', { name: 'Comment on this page' }).click();
+  const box = page.getByRole('textbox', { name: 'Comment on page 1' });
+  await box.press('Control+Enter');
+  await box.focus();
+  await box.press('Escape');
+  await expect(page.locator('.pdfr-layer .pin')).toHaveCount(1);
 });

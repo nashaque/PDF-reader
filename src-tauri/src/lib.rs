@@ -103,9 +103,22 @@ async fn export_text(app: tauri::AppHandle, default_name: String, text: String) 
         .and_then(|p| p.into_path().ok());
     let Some(path) = chosen else { return Ok(false) };
     let is_text = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt") || e.eq_ignore_ascii_case("md"));
-    let path = if is_text { path } else { path.with_extension("txt") };
+    let path = if is_text { path } else { unused_text_path(&path) };
     files::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// The chosen name with ".txt" added, numbered if that file already exists,
+/// because the dialog only asked about the name as typed.
+fn unused_text_path(chosen: &Path) -> PathBuf {
+    let name = chosen.file_name().unwrap_or_default().to_string_lossy();
+    (0..)
+        .map(|i| {
+            let suffix = if i == 0 { String::new() } else { format!("-{i}") };
+            chosen.with_file_name(format!("{name}{suffix}.txt"))
+        })
+        .find(|p| !p.exists())
+        .expect("an unused name")
 }
 
 #[tauri::command]

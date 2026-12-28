@@ -24,6 +24,9 @@ export const panel = signal<'notes' | 'comments' | null>(
 );
 panel.subscribe((open) => localStorage.setItem('panel', open ?? ''));
 
+/** A comment just placed and not yet left: Esc takes it back. */
+export const freshComment = { id: '' };
+
 /** Where quotes go in the pad; the end when the user has not placed a cursor. */
 export const padCursor = { at: undefined as number | undefined };
 
@@ -84,6 +87,7 @@ export function addNote(kind: NoteKind, page: number, rects: Rect[], quote = '')
   notes.value = [...notes.value, note];
   void putNote({ ...note, docId: session.value!.doc.id });
   changed();
+  if (kind === 'comment') freshComment.id = note.id;
   return note;
 }
 

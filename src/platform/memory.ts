@@ -56,7 +56,8 @@ export const memoryPlatform: Platform = {
     return new Uint8Array(await hit.arrayBuffer());
   },
   async readRange(path, offset, length) {
-    return (await this.readFile(path)).slice(offset, offset + length);
+    // Capped like the desktop shell's reads.
+    return (await this.readFile(path)).slice(offset, offset + Math.min(length, 16 << 20));
   },
   async exportText(name, text) {
     await put(`/saved/${name}`, new TextEncoder().encode(text));
