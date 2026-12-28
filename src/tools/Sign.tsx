@@ -121,11 +121,17 @@ export function Sign() {
 
   const height = () => (signature.value ? (spot.value.width * pageAspect.value) / signature.value.aspect : 0);
 
+  /** A tall, narrow signature must not outgrow the page. */
+  const widest = () => (signature.value ? Math.min(1, (0.5 * signature.value.aspect) / pageAspect.value) : 1);
+
   const place = (x: number, y: number, width = spot.value.width) => {
-    const w = Math.min(1, Math.max(0.05, width));
+    const w = Math.min(widest(), Math.max(0.01, width));
     const h = signature.value ? (w * pageAspect.value) / signature.value.aspect : 0;
     spot.value = { width: w, x: Math.min(1 - w, Math.max(0, x)), y: Math.min(Math.max(0, 1 - h), Math.max(0, y)) };
   };
+
+  // A new signature or page shape may no longer fit where the box is.
+  useEffect(() => place(spot.value.x, spot.value.y), [signature.value, pageAspect.value]);
 
   const startMove = (e: PointerEvent) => {
     const target = e.currentTarget as HTMLElement;
@@ -156,7 +162,7 @@ export function Sign() {
         width: spot.value.width,
         height: height(),
       });
-      await saveResult(out, `${baseName(name)}-signed.pdf`);
+      await saveResult(out, `${baseName(name)}-signed.pdf`, [source.value!.path]);
     });
 
   return (

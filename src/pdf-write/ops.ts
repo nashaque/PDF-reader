@@ -1,6 +1,6 @@
 // Document tools: merge, split, reorganize and visually sign. Each returns new
 // files; inputs are never modified.
-import { degrees, PDFDocument } from '@cantoo/pdf-lib';
+import { degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFRef, type PDFPage } from '@cantoo/pdf-lib';
 import { loadDocument } from './annotations';
 
 async function open(bytes: Uint8Array, label = 'The PDF') {
@@ -12,9 +12,55 @@ async function open(bytes: Uint8Array, label = 'The PDF') {
   return doc;
 }
 
-/** Copies the listed pages (0-based) into a new document. */
+const key = (name: string) => PDFName.of(name);
+
+/** The page a link annotation jumps to, when it names one directly. */
+function linkTarget(annot: PDFDict): PDFRef | undefined {
+  let dest = annot.lookup(key('Dest'));
+  const action = annot.lookup(key('A'));
+  if (!dest && action instanceof PDFDict) dest = action.lookup(key('D'));
+  const first = dest instanceof PDFArray ? dest.get(0) : undefined;
+  return first instanceof PDFRef ? first : undefined;
+}
+
+/**
+ * Copies the listed pages (0-based) into a new document. Pages that are left out
+ * must not travel along through links or form fields, or "deleted" content
+ * would still be inside the file. This alters `source`, so use it only once.
+ */
 async function copyInto(target: PDFDocument, source: PDFDocument, indices: number[]) {
-  for (const page of await target.copyPages(source, indices)) target.addPage(page);
+  const pages = source.getPages();
+  const position = new Map(indices.map((from, to) => [pages[from].ref, to]));
+  const links: { page: number; annot: number; to: number }[] = [];
+
+  indices.forEach((from, at) => {
+    const node = pages[from].node;
+    node.delete(key('B'));
+    node.Annots()?.asArray().forEach((_, i) => {
+      const annot = node.Annots()!.lookup(i);
+      if (!(annot instanceof PDFDict)) return;
+      const goal = linkTarget(annot);
+      if (goal) {
+        const to = position.get(goal);
+        if (to !== undefined) links.push({ page: at, annot: i, to });
+        annot.delete(key('Dest'));
+        annot.delete(key('A'));
+      }
+      // Back references that would drag other pages or their content in.
+      for (const name of ['P', 'IRT']) annot.delete(key(name));
+      if (annot.get(key('Subtype')) === key('Widget')) annot.delete(key('Parent'));
+    });
+  });
+  pages.forEach((page) => {
+    if (!position.has(page.ref)) source.context.assign(page.ref, PDFNull);
+  });
+
+  const added: PDFPage[] = [];
+  for (const page of await target.copyPages(source, indices)) added.push(target.addPage(page));
+  for (const { page, annot, to } of links) {
+    const dict = added[page].node.Annots()?.lookup(annot);
+    if (dict instanceof PDFDict) dict.set(key('Dest'), target.context.obj([added[to].ref, 'Fit']));
+  }
 }
 
 export async function mergePdfs(files: { name: string; bytes: Uint8Array }[]): Promise<Uint8Array> {
@@ -28,9 +74,9 @@ export async function mergePdfs(files: { name: string; bytes: Uint8Array }[]): P
 
 /** One output per group of 1-based page numbers. */
 export async function splitPdf(bytes: Uint8Array, groups: number[][]): Promise<Uint8Array[]> {
-  const source = await open(bytes);
   const outputs: Uint8Array[] = [];
   for (const group of groups) {
+    const source = await open(bytes);
     const out = await PDFDocument.create();
     await copyInto(out, source, group.map((n) => n - 1));
     outputs.push(await out.save());

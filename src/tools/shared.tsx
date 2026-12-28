@@ -5,7 +5,7 @@ import { openInReader } from '../app';
 import { fileName, platform } from '../platform';
 import { loadPdf, type PDFDocumentProxy } from '../reader/pdfjs';
 import { closeDocument, session } from '../reader/session';
-import { alertUser } from '../ui/dialog';
+import { alertUser, confirmAction } from '../ui/dialog';
 
 export const busy = signal(false);
 export const result = signal<{ message: string; path?: string } | null>(null);
@@ -29,9 +29,12 @@ export async function writeOutput(path: string, bytes: Uint8Array) {
   await platform.writeFile(path, bytes);
 }
 
-export async function saveResult(bytes: Uint8Array, defaultName: string) {
+export async function saveResult(bytes: Uint8Array, defaultName: string, inputs: string[]) {
   const path = await platform.pickSavePath(defaultName);
   if (!path) return;
+  if (inputs.includes(path)) {
+    throw new Error('The tools never overwrite a file they read from. Choose a different name.');
+  }
   await writeOutput(path, bytes);
   result.value = { message: `Saved ${fileName(path)}.`, path };
 }
@@ -53,18 +56,34 @@ export interface Source {
   pdf: PDFDocumentProxy;
 }
 
-export async function loadSource(path: string): Promise<Source> {
+export async function confirmIfSigned(pdf: PDFDocumentProxy, name: string) {
+  const { info } = await pdf.getMetadata();
+  if (!(info as { IsSignaturesPresent?: boolean }).IsSignaturesPresent) return true;
+  return confirmAction(
+    `${name} is digitally signed. Any new file made from it will not carry a valid signature.`,
+    'Continue',
+  );
+}
+
+export async function loadSource(path: string): Promise<Source | null> {
   const bytes = await platform.readFile(path);
   const { pdf, password } = await loadPdf(bytes);
   if (password !== undefined) {
     await pdf.loadingTask.destroy();
     throw new Error('Password-protected PDFs are not supported by these tools.');
   }
+  if (!(await confirmIfSigned(pdf, fileName(path)))) {
+    await pdf.loadingTask.destroy();
+    return null;
+  }
   return { path, name: fileName(path), bytes, pdf };
 }
 
 export function SourcePicker({ source, onPick }: { source: Source | null; onPick: (s: Source) => void }) {
-  const choose = (path: string | undefined) => path && void run(async () => onPick(await loadSource(path)));
+  const choose = (path: string | undefined) => path && void run(async () => {
+    const next = await loadSource(path);
+    if (next) onPick(next);
+  });
   const open = session.value;
   return (
     <div class="row">

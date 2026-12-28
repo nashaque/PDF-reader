@@ -1,7 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
-import { run, saveResult } from './shared';
+import { loadPdf } from '../reader/pdfjs';
+import { confirmIfSigned, run, saveResult } from './shared';
 
 export function Merge() {
   const files = useSignal<{ key: string; path: string }[]>([]);
@@ -22,7 +23,13 @@ export function Merge() {
       const inputs = await Promise.all(
         files.value.map(async ({ path }) => ({ name: fileName(path), bytes: await platform.readFile(path) })),
       );
-      await saveResult(await pdfTask('mergePdfs', inputs), 'merged.pdf');
+      for (const { name, bytes } of inputs) {
+        const { pdf } = await loadPdf(bytes);
+        const go = await confirmIfSigned(pdf, name);
+        await pdf.loadingTask.destroy();
+        if (!go) return;
+      }
+      await saveResult(await pdfTask('mergePdfs', inputs), 'merged.pdf', files.value.map((f) => f.path));
     });
 
   return (

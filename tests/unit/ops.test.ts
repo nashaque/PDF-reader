@@ -1,4 +1,4 @@
-import { degrees, PDFDocument } from '@cantoo/pdf-lib';
+import { degrees, PDFArray, PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -68,6 +68,30 @@ describe('document tools', () => {
       ['rotated page 1', 0],
     ]);
     await expect(organizePdf(load('sample'), [])).rejects.toThrow('at least one page');
+  });
+
+  it('leaves no trace of dropped pages, even through links', async () => {
+    const doc = await PDFDocument.create();
+    const [one, two, three] = [doc.addPage(), doc.addPage(), doc.addPage()];
+    two.drawText('SECRET');
+    for (const goal of [two, three]) {
+      one.node.addAnnot(
+        doc.context.register(
+          doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 10, 10], P: one.ref, Dest: [goal.ref, 'Fit'] }),
+        ),
+      );
+    }
+    const bytes = await doc.save();
+    for (const out of [(await splitPdf(bytes, [[1, 3]]))[0], await organizePdf(bytes, [{ page: 1, turn: 0 }, { page: 3, turn: 0 }])]) {
+      const result = await PDFDocument.load(out);
+      const pageObjects = result.context
+        .enumerateIndirectObjects()
+        .filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'));
+      expect(pageObjects).toHaveLength(2);
+      // The link to a kept page still works.
+      const kept = result.getPage(0).node.Annots()!.lookup(1, PDFDict).lookup(PDFName.of('Dest'), PDFArray);
+      expect(kept.get(0)).toBe(result.getPage(1).ref);
+    }
   });
 
   it('puts a signature on the chosen page only', async () => {

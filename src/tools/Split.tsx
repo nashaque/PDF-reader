@@ -19,7 +19,7 @@ export function Split() {
       const total = pdf.numPages;
       if (mode.value === 'extract') {
         const [out] = await pdfTask('splitPdf', bytes, [parsePages(spec.value, total)]);
-        await saveResult(out, `${baseName(name)}-pages.pdf`);
+        await saveResult(out, `${baseName(name)}-pages.pdf`, [source.value!.path]);
         return;
       }
       let groups: number[][];
@@ -41,6 +41,7 @@ export function Split() {
   return (
     <>
       <SourcePicker source={source.value} onPick={(s) => (source.value = s)} />
+      <p class="hint">Bookmarks and fillable form fields are not carried over to the new files.</p>
       <fieldset>
         <legend>How to split</legend>
         {(
