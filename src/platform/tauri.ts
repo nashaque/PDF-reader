@@ -19,5 +19,6 @@ export const tauriPlatform: Platform = {
     void getCurrentWindow().onCloseRequested(async (event) => {
       if (!(await mayClose())) event.preventDefault();
     }),
+  print: () => invoke('print_page'),
   setFullscreen: (on) => getCurrentWindow().setFullscreen(on),
 };

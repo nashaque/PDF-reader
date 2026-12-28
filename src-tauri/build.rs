@@ -10,6 +10,7 @@ fn main() {
             "write_file",
             "stat_file",
             "take_pending_files",
+            "print_page",
         ]),
     ))
     .expect("tauri build script failed");

@@ -71,6 +71,9 @@ export const memoryPlatform: Platform = {
     });
   },
   onCloseRequested() {},
+  async print() {
+    window.print();
+  },
   async setFullscreen(on) {
     if (on) await document.documentElement.requestFullscreen?.().catch(() => {});
     else if (document.fullscreenElement) await document.exitFullscreen();

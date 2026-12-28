@@ -1,0 +1,75 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { openFile, watchErrors } from './helpers';
+
+/** The minimum window is 360 by 480 (see tauri.conf.json). */
+const SIZES = [
+  { width: 360, height: 640 },
+  { width: 600, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+
+/** Buttons and fields that stick out of the window sideways. */
+const clipped = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('nav button, .toolbar button, .toolbar select, .toolbar input, .panel button, .tool button')]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1);
+      })
+      .map((el) => el.textContent || el.getAttribute('aria-label')),
+  );
+
+for (const size of SIZES) {
+  test(`fits a ${size.width}px window`, async ({ page }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize(size);
+    await page.goto('/');
+    expect(await clipped(page)).toEqual([]);
+    await openFile(page, 'sample');
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    expect(await clipped(page)).toEqual([]);
+    // There must still be room to read.
+    const viewer = (await page.locator('.viewport').boundingBox())!;
+    expect(viewer.height).toBeGreaterThan(size.height * 0.4);
+    await page.getByRole('button', { name: 'Close notes panel' }).click();
+    await page.getByRole('button', { name: 'Tools' }).click();
+    expect(await clipped(page)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+async function scan(page: Page) {
+  const results = await new AxeBuilder({ page })
+    // pdf.js builds these layers; its own markup is outside this app's control.
+    .exclude('.textLayer')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  return results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`has no automatically detectable accessibility violations (${colorScheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto('/');
+    expect(await scan(page), 'empty library').toEqual([]);
+    await openFile(page, 'sample');
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Comment on this page' }).click();
+    await page.getByRole('button', { name: 'Annotate' }).click();
+    expect(await scan(page), 'reader').toEqual([]);
+    await page.getByRole('button', { name: 'Library' }).click();
+    await page.getByRole('button', { name: 'New category' }).click();
+    expect(await scan(page), 'dialog').toEqual([]);
+    await page.getByRole('dialog').locator('input').fill('Work');
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await page.getByLabel('Categories of sample.pdf').click();
+    expect(await scan(page), 'library').toEqual([]);
+    await page.getByRole('button', { name: 'Tools' }).click();
+    for (const tool of ['Merge', 'Split', 'Organize pages', 'Sign']) {
+      await page.getByRole('navigation', { name: 'Document tools' }).getByRole('button', { name: tool }).click();
+      expect(await scan(page), tool).toEqual([]);
+    }
+  });
+}

@@ -120,6 +120,13 @@ async fn write_file(request: Request<'_>, access: State<'_, Access>) -> Result<f
     files::stamp(&path).ok_or_else(|| "the file disappeared after writing".into())
 }
 
+/// `window.print()` does nothing in WebKitGTK, so printing goes through the
+/// webview itself.
+#[tauri::command]
+fn print_page(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn take_pending_files(pending: State<'_, Pending>) -> Vec<String> {
     std::mem::take(&mut pending.0.lock().unwrap())
@@ -169,7 +176,8 @@ pub fn run() {
             read_file,
             write_file,
             stat_file,
-            take_pending_files
+            take_pending_files,
+            print_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running the application");

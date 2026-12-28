@@ -51,7 +51,7 @@ export async function printDocument() {
       root.append(img);
     }
     window.addEventListener('afterprint', cleanUp, { once: true });
-    window.print();
+    await platform.print();
   } catch (error) {
     cleanUp();
     await alertUser(`Printing failed. ${error instanceof Error ? error.message : error}`);

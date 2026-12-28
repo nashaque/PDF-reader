@@ -15,6 +15,7 @@
     "allow-read-file",
     "allow-write-file",
     "allow-stat-file",
-    "allow-take-pending-files"
+    "allow-take-pending-files",
+    "allow-print-page"
   ]
 }

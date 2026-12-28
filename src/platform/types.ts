@@ -22,5 +22,7 @@ export interface Platform {
   onFilesDropped(handler: (paths: string[]) => void): void;
   /** `mayClose` resolving to false keeps the window open. */
   onCloseRequested(mayClose: () => Promise<boolean>): void;
+  /** Opens the system print dialog for the page's print styles. */
+  print(): Promise<void>;
   setFullscreen(on: boolean): Promise<void>;
 }

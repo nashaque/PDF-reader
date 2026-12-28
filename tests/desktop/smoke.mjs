@@ -1,0 +1,287 @@
+// End-to-end test of the real desktop app on Linux, through WebDriver.
+// Needs: a release build, tauri-driver, WebKitWebDriver, xdotool and a display:
+//   xvfb-run -a npm run test:desktop
+import { PDFDocument } from '@cantoo/pdf-lib';
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const app = resolve('src-tauri/target/release/pdf-reader');
+const home = mkdtempSync(join(tmpdir(), 'pdfr-desktop-'));
+const docs = join(home, 'docs');
+mkdirSync(docs);
+for (const name of ['sample', 'second', 'large']) copyFileSync(`tests/fixtures/${name}.pdf`, join(docs, `${name}.pdf`));
+const sample = join(docs, 'sample.pdf');
+const shots = process.env.SHOTS;
+
+// A private HOME keeps the test away from the real library.
+const env = { ...process.env, HOME: home, XDG_DATA_HOME: join(home, 'data'), XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache'), GTK_USE_PORTAL: '0' };
+const driver = spawn('tauri-driver', [], { env, cwd: home, stdio: 'ignore' });
+const BASE = 'http://127.0.0.1:4444';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function call(method, path, body) {
+  const res = await fetch(BASE + path, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`${method} ${path}: ${JSON.stringify(json.value).slice(0, 400)}`);
+  return json.value;
+}
+
+let session;
+async function launch(...args) {
+  const started = Date.now();
+  const value = await call('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app, args } } } });
+  session = `/session/${value.sessionId}`;
+  return started;
+}
+const quit = () => call('DELETE', session).then(() => sleep(800));
+const js = (script, ...args) => call('POST', `${session}/execute/sync`, { script, args });
+const screenshot = async (name) => shots && writeFileSync(join(shots, `${name}.png`), Buffer.from(await call('GET', `${session}/screenshot`), 'base64'));
+
+async function until(what, check, timeout = 15000) {
+  const end = Date.now() + timeout;
+  let last;
+  while (Date.now() < end) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {
+      last = error;
+    }
+    await sleep(100);
+  }
+  throw new Error(`Timed out: ${what}${last ? ` (${last.message})` : ''}`);
+}
+
+const text = (selector) => js('return document.querySelector(arguments[0])?.textContent ?? ""', selector);
+const count = (selector) => js('return document.querySelectorAll(arguments[0]).length', selector);
+/** Clicks the first button whose label or text matches. */
+const press = (label) =>
+  until(`button "${label}"`, () =>
+    js(
+      `const b = [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === arguments[0] && !b.disabled);
+       b?.click(); return !!b;`,
+      label,
+    ),
+  );
+
+const selectLine = (n) =>
+  js(
+    `const span = [...document.querySelectorAll('.page[data-page-number="1"] .textLayer span')].find((s) => s.textContent.startsWith('Line ' + arguments[0] + ' '));
+     const range = document.createRange(); range.selectNodeContents(span);
+     getSelection().removeAllRanges(); getSelection().addRange(range);`,
+    n,
+  );
+
+const xdo = (...args) => execFileSync('xdotool', args, { env }).toString().trim();
+/** Types a path into the native GTK file dialog that has just opened. */
+async function fileDialog(path) {
+  const id = await until('a native file dialog', () => xdo('search', '--onlyvisible', '--name', '^(Open|Save|Select|Save File|Open File|Select Folder)').split('\n')[0]);
+  await sleep(700);
+  xdo('windowfocus', id);
+  // Without a window manager, typing straight away loses the character after
+  // the one that opens GTK's location bar, so open it first.
+  xdo('key', 'ctrl+a');
+  xdo('type', '/');
+  await sleep(500);
+  xdo('type', '--delay', '15', path.slice(1));
+  await sleep(500);
+  xdo('key', 'Return');
+  await sleep(700);
+}
+
+const screenshotScreen = async (name) => shots && execFileSync('import', ['-window', 'root', join(shots, `${name}.png`)], { env });
+const findPrinted = (dir) =>
+  readdirSync(dir, { recursive: true })
+    .map((f) => join(dir, f))
+    .find((f) => /output\.pdf$/.test(f) && statSync(f).size > 0);
+
+const annotationsInFile = async (path) => {
+  const doc = await PDFDocument.load(readFileSync(path), { updateMetadata: false });
+  return doc.getPages().reduce((n, p) => n + (p.node.Annots()?.size() ?? 0), 0);
+};
+
+const results = [];
+async function step(name, work) {
+  try {
+    const detail = await work();
+    results.push(['PASS', name, detail]);
+  } catch (error) {
+    results.push(['FAIL', name, error.message]);
+    await screenshot(`fail-${results.length}`).catch(() => {});
+  }
+  console.log(results.at(-1).filter(Boolean).join('  '));
+}
+
+try {
+  await until('tauri-driver', () => fetch(`${BASE}/status`).then((r) => r.ok));
+
+  await step('opens the PDF named on the command line', async () => {
+    const started = await launch(sample);
+    await until('page text', async () => (await text('.page[data-page-number="1"] .textLayer')).includes('sample page 1'));
+    return `${Date.now() - started} ms from launch`;
+  });
+  await screenshot('reader');
+
+  await step('scrolls to the last page', async () => {
+    await js(`const c = document.querySelector('.viewer-container'); c.scrollTop = c.scrollHeight;`);
+    await until('page 7', async () => (await text('.page[data-page-number="7"] .textLayer')).includes('page 7'));
+    await until('page box shows 7', () => js(`return document.querySelector('.page-input').value === '7'`));
+    await js(`document.querySelector('.viewer-container').scrollTop = 0`);
+  });
+
+  await step('highlights and quotes selected text', async () => {
+    await until('page 1', async () => (await text('.page[data-page-number="1"] .textLayer')).includes('Line 2'));
+    await selectLine(2);
+    await press('Annotate');
+    await until('a highlight', async () => (await count('.pdfr-layer .mark')) === 1);
+    await press('Notes');
+    await selectLine(4);
+    await press('Quote selection');
+    await until('two notes', async () => (await count('.panel .note')) === 2);
+  });
+  await screenshot('notes');
+
+  await step('Save writes highlights into the file', async () => {
+    await press('Save');
+    await until('saved', async () => (await count('.dirty')) === 0);
+    const n = await annotationsInFile(sample);
+    if (n !== 2) throw new Error(`expected 2 annotations on disk, found ${n}`);
+  });
+
+  await step('book mode shows the cover alone, then a spread', async () => {
+    await press('Close notes panel');
+    await press('Book');
+    await until('cover alone', async () => (await count('.pdfViewer .page')) === 1);
+    await press('Next page');
+    await until('spread', async () => (await count('.pdfViewer .page')) === 2);
+    await screenshot('book');
+  });
+
+  await step('notes and view mode survive a restart', async () => {
+    await quit();
+    await launch(sample);
+    await until('book view restored', () => js(`return document.querySelector('.reader.mode-book') !== null`));
+    await press('Notes');
+    await until('two notes', async () => (await count('.panel .note')) === 2);
+    await press('Close notes panel');
+  });
+
+  await step('the webview cannot read files the user did not choose', async () => {
+    const error = await call('POST', `${session}/execute/async`, {
+      script: `const done = arguments[arguments.length - 1];
+        window.__TAURI_INTERNALS__.invoke('read_file', { path: '/etc/passwd' }).then(() => done('read it'), (e) => done(String(e)));`,
+      args: [],
+    });
+    if (!/not been granted/.test(error)) throw new Error(error);
+  });
+
+  await step('library: add by native dialog, categorize and filter', async () => {
+    await press('Library');
+    await press('Add PDFs');
+    await fileDialog(join(docs, 'second.pdf'));
+    await until('two documents', async () => (await count('.doc')) === 2);
+    await press('New category');
+    await js(`document.querySelector('dialog input').value = 'Work'`);
+    await press('OK');
+    await until('category', () => js(`return !!document.querySelector('.categories [data-drop]:not([data-drop=""])')`));
+    await js(`[...document.querySelectorAll('.doc')].find((d) => d.textContent.includes('second.pdf')).querySelector('input[type=checkbox]').click()`);
+    await until('tagged', async () => (await count('.chip')) === 1);
+    await press('Work');
+    await until('filtered', async () => (await count('.doc')) === 1);
+    await press('All documents');
+    await screenshot('library');
+  });
+
+  const merged = join(docs, 'merged-out.pdf');
+  await step('merge through native dialogs produces a valid PDF', async () => {
+    await press('Tools');
+    for (const name of ['sample', 'second']) {
+      await press('Add PDFs');
+      await fileDialog(join(docs, `${name}.pdf`));
+    }
+    await until('two inputs', async () => (await count('.file-list li')) === 2);
+    await press('Merge and save…');
+    await fileDialog(merged);
+    await until('file written', () => existsSync(merged));
+    execFileSync('qpdf', ['--check', merged], { stdio: 'pipe' });
+    const pages = (await PDFDocument.load(readFileSync(merged))).getPageCount();
+    if (pages !== 10) throw new Error(`expected 10 pages, got ${pages}`);
+  });
+
+  await step('split into a chosen folder produces valid PDFs', async () => {
+    const out = join(home, 'split');
+    mkdirSync(out);
+    await press('Split');
+    await press('Choose PDF');
+    await fileDialog(join(docs, 'sample.pdf'));
+    await until('loaded', async () => (await text('.tool')).includes('7 pages'));
+    await js(`document.querySelectorAll('input[name=split-mode]')[1].click()`);
+    await js(`const i = document.querySelector('.tool input[type=text]'); i.value = '1-3, 4-'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await press('Split and save…');
+    await fileDialog(out);
+    const second = join(out, 'sample-2.pdf');
+    await until('files written', () => existsSync(second));
+    for (const file of [join(out, 'sample-1.pdf'), second]) execFileSync('qpdf', ['--check', file], { stdio: 'pipe' });
+    const pages = (await PDFDocument.load(readFileSync(second))).getPageCount();
+    if (pages !== 4) throw new Error(`expected 4 pages, got ${pages}`);
+  });
+
+  await step('sign through native dialogs produces a valid PDF', async () => {
+    const signed = join(docs, 'signed-out.pdf');
+    await press('Sign');
+    await press('Choose PDF');
+    await fileDialog(join(docs, 'second.pdf'));
+    await js(`document.querySelectorAll('input[name=sign-mode]')[1].click()`);
+    await until('name field', () => js(`const i = document.querySelector('[aria-label="Name to sign with"]'); if (!i) return false; i.value = 'A. Reader'; i.dispatchEvent(new Event('input', { bubbles: true })); return true;`));
+    await until('preview', () => js(`return !!document.querySelector('.signature-box img')`));
+    await screenshot('sign');
+    await press('Save signed copy…');
+    await fileDialog(signed);
+    await until('file written', () => existsSync(signed));
+    execFileSync('qpdf', ['--check', signed], { stdio: 'pipe' });
+  });
+
+  await step('a 500-page document opens and stays light', async () => {
+    await quit();
+    const started = await launch(join(docs, 'large.pdf'));
+    await until('page text', async () => (await text('.page[data-page-number="1"] .textLayer')).includes('large page 1'), 30000);
+    const open = Date.now() - started;
+    await js(`const c = document.querySelector('.viewer-container'); c.scrollTop = c.scrollHeight / 2`);
+    await until('middle pages drawn', () => js(`return Number(document.querySelector('.page-input').value) > 200 && !!document.querySelector('.page canvas')`));
+    const canvases = await count('.pdfViewer canvas');
+    if (canvases > 20) throw new Error(`${canvases} canvases alive`);
+    return `${open} ms from launch, ${canvases} canvases`;
+  });
+
+  await step('prints the chosen pages through the system dialog', async () => {
+    await press('Print');
+    await js(`document.querySelector('dialog input').value = '1-2'`);
+    await press('OK');
+    const dialog = await until('print dialog', () => xdo('search', '--onlyvisible', '--name', '^Print').split('\n')[0], 30000);
+    await sleep(1000);
+    await screenshotScreen('print');
+    // "Print to File" is the only printer here, and writes into HOME.
+    // Positions within GTK's print dialog: the only printer, then "Print".
+    const clickAt = async (x, y) => {
+      xdo('mousemove', '--window', dialog, String(x), String(y));
+      xdo('click', '1');
+      await sleep(600);
+    };
+    await clickAt(81, 88);
+    await clickAt(582, 488);
+    const output = await until('printed file', () => findPrinted(home), 30000);
+    await sleep(1500);
+    const pages = (await PDFDocument.load(readFileSync(output))).getPageCount();
+    if (pages !== 2) throw new Error(`expected 2 printed pages, got ${pages}`);
+    return `${pages} pages printed to a file`;
+  });
+} finally {
+  await quit().catch(() => {});
+  driver.kill();
+}
+
+const failed = results.filter(([r]) => r === 'FAIL').length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
