@@ -136,6 +136,8 @@ test('saved annotations are read back from the file and hidden from the page can
   await openFile(page, 'sample');
   await page.getByRole('button', { name: 'Highlight', exact: true }).click();
   await selectLine(page, 2);
+  // The highlight appears a frame after the pointer is released.
+  await expect(page.locator('.pdfr-layer .mark')).toHaveCount(1);
   await page.keyboard.press('Control+s');
   await expect(page.locator('.toolbar .dirty')).not.toBeAttached();
 
