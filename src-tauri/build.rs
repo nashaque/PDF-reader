@@ -1,0 +1,15 @@
+fn main() {
+    // Listing the app's commands makes them subject to the capability file.
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "pick_pdfs",
+            "pick_folder",
+            "pick_save_path",
+            "read_file",
+            "write_file",
+            "stat_file",
+            "take_pending_files",
+        ]),
+    ))
+    .expect("tauri build script failed");
+}

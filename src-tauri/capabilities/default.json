@@ -1,0 +1,19 @@
+{
+  "identifier": "default",
+  "description": "Permissions for the main window",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-destroy",
+    "core:window:allow-close",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-set-title",
+    "allow-pick-pdfs",
+    "allow-pick-folder",
+    "allow-pick-save-path",
+    "allow-read-file",
+    "allow-write-file",
+    "allow-stat-file",
+    "allow-take-pending-files"
+  ]
+}

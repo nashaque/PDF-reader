@@ -1,0 +1,21 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { FileStamp, Platform } from './types';
+
+export const tauriPlatform: Platform = {
+  pickPdfs: (multiple) => invoke('pick_pdfs', { multiple }),
+  pickFolder: () => invoke('pick_folder'),
+  pickSavePath: (defaultName) => invoke('pick_save_path', { defaultName }),
+  readFile: async (path) => new Uint8Array(await invoke<ArrayBuffer>('read_file', { path })),
+  writeFile: (path, bytes) =>
+    invoke<FileStamp>('write_file', bytes, { headers: { path: encodeURIComponent(path) } }),
+  statFile: (path) => invoke('stat_file', { path }),
+  takePendingFiles: () => invoke('take_pending_files'),
+  onFilesDropped: (handler) => void listen<string[]>('files-dropped', (e) => handler(e.payload)),
+  onCloseRequested: (mayClose) =>
+    void getCurrentWindow().onCloseRequested(async (event) => {
+      if (!(await mayClose())) event.preventDefault();
+    }),
+  setFullscreen: (on) => getCurrentWindow().setFullscreen(on),
+};

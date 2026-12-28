@@ -1,0 +1,142 @@
+mod access;
+mod files;
+
+use access::{is_pdf, Access};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::{DragDropEvent, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+
+/// Files named on the command line, waiting for the webview to ask for them.
+struct Pending(Mutex<Vec<String>>);
+
+const MAX_FOLDER_FILES: usize = 5000;
+
+// Dialog commands are async so that blocking does not happen on the UI thread.
+#[tauri::command]
+async fn pick_pdfs(app: tauri::AppHandle, multiple: bool) -> Vec<String> {
+    let dialog = app.dialog().file().add_filter("PDF documents", &["pdf"]);
+    let picked = if multiple {
+        dialog.blocking_pick_files().unwrap_or_default()
+    } else {
+        dialog.blocking_pick_file().into_iter().collect()
+    };
+    app.state::<Access>()
+        .grant(picked.into_iter().filter_map(|p| p.into_path().ok()))
+}
+
+fn collect_pdfs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        let path = entry.path();
+        if out.len() >= MAX_FOLDER_FILES || entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        // Symlinked directories are skipped, which also rules out cycles.
+        if kind.is_dir() && depth > 0 {
+            collect_pdfs(&path, depth - 1, out);
+        } else if is_pdf(&path) && path.is_file() {
+            out.push(path);
+        }
+    }
+}
+
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Vec<String> {
+    let Some(dir) = app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    collect_pdfs(&dir, 8, &mut found);
+    found.sort();
+    app.state::<Access>().grant(found)
+}
+
+#[tauri::command]
+async fn pick_save_path(app: tauri::AppHandle, default_name: String) -> Option<String> {
+    let mut path = app
+        .dialog()
+        .file()
+        .add_filter("PDF documents", &["pdf"])
+        .set_file_name(default_name)
+        .blocking_save_file()?
+        .into_path()
+        .ok()?;
+    if !is_pdf(&path) {
+        path.as_mut_os_string().push(".pdf");
+    }
+    app.state::<Access>().grant([path]).pop()
+}
+
+#[tauri::command]
+async fn read_file(path: String, access: State<'_, Access>) -> Result<Response, String> {
+    let path = access.check(&path)?;
+    std::fs::read(path).map(Response::new).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn stat_file(path: String, access: State<'_, Access>) -> Result<Option<files::Stamp>, String> {
+    Ok(files::stamp(&access.check(&path)?))
+}
+
+/// The PDF bytes travel as the raw request body and the path in a header.
+#[tauri::command]
+async fn write_file(request: Request<'_>, access: State<'_, Access>) -> Result<files::Stamp, String> {
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected binary data".into());
+    };
+    let encoded = request
+        .headers()
+        .get("path")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("missing path")?;
+    let decoded = percent_encoding::percent_decode_str(encoded)
+        .decode_utf8()
+        .map_err(|e| e.to_string())?;
+    let path = access.check(&decoded)?;
+    files::write_atomic(&path, bytes).map_err(|e| e.to_string())?;
+    files::stamp(&path).ok_or_else(|| "the file disappeared after writing".into())
+}
+
+#[tauri::command]
+fn take_pending_files(pending: State<'_, Pending>) -> Vec<String> {
+    std::mem::take(&mut pending.0.lock().unwrap())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let data = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data)?;
+            let access = Access::load(data.join("granted-files.json"));
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let args = std::env::args_os().skip(1).map(|a| cwd.join(a));
+            let pending = access.grant(args.filter(|p| p.is_file()));
+            app.manage(access);
+            app.manage(Pending(Mutex::new(pending)));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                let granted = window.state::<Access>().grant(paths.iter().cloned());
+                if !granted.is_empty() {
+                    let _ = window.emit("files-dropped", granted);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            pick_pdfs,
+            pick_folder,
+            pick_save_path,
+            read_file,
+            write_file,
+            stat_file,
+            take_pending_files
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the application");
+}
