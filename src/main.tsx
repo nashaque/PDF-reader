@@ -1,5 +1,11 @@
 import { render } from 'preact';
-import { initPlatform } from './platform';
+import { App, openInReader } from './app';
+import { initPlatform, platform } from './platform';
+import './styles.css';
 
 await initPlatform();
-render(<h1>PDF Reader</h1>, document.getElementById('app')!);
+render(<App />, document.getElementById('app')!);
+
+platform.onFilesDropped((paths) => void openInReader(paths[0]));
+const [launched] = await platform.takePendingFiles();
+if (launched) await openInReader(launched);

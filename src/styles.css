@@ -1,0 +1,83 @@
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --stage: #d9dce1;
+  --text: #16181d;
+  --muted: #50576a;
+  --border: #c4c9d4;
+  --accent: #1d4fb8;
+  --accent-text: #ffffff;
+  --danger: #a3161a;
+  color-scheme: light dark;
+  font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17191e;
+    --surface: #21242b;
+    --stage: #101115;
+    --text: #eceef2;
+    --muted: #b0b7c6;
+    --border: #434956;
+    --accent: #8fb0ff;
+    --accent-text: #0d1526;
+    --danger: #ff9a9a;
+  }
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); overflow: hidden; }
+#app { display: flex; flex-direction: column; }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+button, select, input, textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  min-height: 30px;
+}
+button, select { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button[aria-pressed='true'], button.primary, [aria-current='page'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.tabs { display: flex; gap: 4px; padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.tabs button { border-color: transparent; }
+
+.empty { margin: auto; text-align: center; padding: 24px; }
+.hint { color: var(--muted); }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.toolbar .title { flex: 1 1 100px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.group { display: inline-flex; align-items: center; gap: 2px; }
+.page-input { width: 5em; }
+.findbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.findbar input { flex: 1; max-width: 320px; min-width: 0; }
+
+.reader { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.stage { flex: 1; min-height: 0; display: flex; position: relative; }
+.viewport { flex: 1; min-width: 0; position: relative; background: var(--stage); }
+/* PDFViewer requires an absolutely positioned scroll container. */
+.viewer-container { position: absolute; inset: 0; overflow: auto; }
+.viewer-container:focus-visible { outline-offset: -3px; }
+.mode-reader .pdfViewer { padding-inline: clamp(0px, 4vw, 64px); }
+.pdfViewer .page { box-shadow: 0 1px 6px rgb(0 0 0 / 0.25); }
+.is-fullscreen .toolbar { opacity: 0.25; }
+.is-fullscreen .toolbar:hover, .is-fullscreen .toolbar:focus-within { opacity: 1; }
+.is-fullscreen .toolbar .title { visibility: hidden; }
+
+.modal { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); max-width: min(440px, 92vw); padding: 16px; }
+.modal::backdrop { background: rgb(0 0 0 / 0.45); }
+.modal input { width: 100%; margin-bottom: 8px; }
+.modal-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+
+#print-root { display: none; }
