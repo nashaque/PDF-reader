@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
@@ -27,6 +27,18 @@ pub fn stamp(path: &Path) -> Option<Stamp> {
         modified_ms,
         read_only: meta.permissions().readonly(),
     })
+}
+
+/// The most one request may ask for, so a bad length cannot exhaust memory.
+const MAX_RANGE: u64 = 16 << 20;
+
+/// Up to `length` bytes from `offset`; shorter at the end of the file.
+pub fn read_range(path: &Path, offset: u64, length: usize) -> io::Result<Vec<u8>> {
+    let mut file = fs::File::open(path)?;
+    file.seek(SeekFrom::Start(offset))?;
+    let mut bytes = Vec::new();
+    file.take((length as u64).min(MAX_RANGE)).read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// Keeps overlapping writes from sharing a temporary file.
@@ -78,6 +90,8 @@ mod tests {
         write_atomic(&path, b"two!").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two!");
         assert_eq!(stamp(&path).unwrap().size, 4);
+        assert_eq!(read_range(&path, 1, 2).unwrap(), b"wo");
+        assert_eq!(read_range(&path, 3, 99).unwrap(), b"!");
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_dir_all(dir).unwrap();
     }

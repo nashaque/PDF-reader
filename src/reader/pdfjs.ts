@@ -36,10 +36,54 @@ export async function isEncrypted(pdf: pdfjsLib.PDFDocumentProxy) {
   return !!(info as { EncryptFilterName?: string }).EncryptFilterName;
 }
 
-export async function loadPdf(data: Uint8Array) {
+/**
+ * Feeds pdf.js from the disk a piece at a time, so the first page does not wait
+ * for the whole file. Once `bytes` is set, requests are served from memory.
+ */
+export class FileSource extends pdfjsLib.PDFDataRangeTransport {
+  bytes: Uint8Array | null = null;
+  onFailure: (error: unknown) => void = () => {};
+
+  constructor(
+    length: number,
+    private read: (offset: number, length: number) => Promise<Uint8Array>,
+  ) {
+    super(length, null);
+  }
+
+  requestDataRange(begin: number, end: number) {
+    // pdf.js takes ownership of each chunk, so it must be a copy.
+    if (this.bytes) return this.onDataRange(begin, this.bytes.slice(begin, end));
+    this.read(begin, end - begin).then(
+      (chunk) => this.onDataRange(begin, chunk),
+      (error) => this.onFailure(error),
+    );
+  }
+
+  /** Hands pdf.js everything, after which the file on disk is not read again. */
+  async finish(pdf: pdfjsLib.PDFDocumentProxy, bytes: Uint8Array) {
+    this.bytes = bytes;
+    await pdf.getData();
+    this.bytes = null;
+  }
+}
+
+export async function loadPdf(source: Uint8Array | FileSource) {
   let cancelled = false;
   let password: string | undefined;
-  const task = pdfjsLib.getDocument(documentOptions(data));
+  let failure: unknown;
+  const { data, ...options } = documentOptions(source instanceof FileSource ? new Uint8Array() : source);
+  const task = pdfjsLib.getDocument(
+    source instanceof FileSource
+      ? { ...options, range: source, disableAutoFetch: true, disableStream: true, rangeChunkSize: 1 << 20 }
+      : { ...options, data },
+  );
+  if (source instanceof FileSource) {
+    source.onFailure = (error) => {
+      failure = error;
+      void task.destroy();
+    };
+  }
   task.onPassword = async (update: (p: string) => void, reason: number) => {
     const message = reason === 2 ? 'Incorrect password. Try again:' : 'This PDF is protected. Enter its password:';
     const entered = await promptText(message, '', 'password');
@@ -55,6 +99,6 @@ export async function loadPdf(data: Uint8Array) {
     const pdf = await task.promise;
     return { pdf, password };
   } catch (error) {
-    throw cancelled ? new CancelledError() : error;
+    throw cancelled ? new CancelledError() : (failure ?? error);
   }
 }

@@ -16,6 +16,9 @@ const SPREAD_NONE = 0;
 /** Pairs start on even pages, so page 1 (the cover) is shown alone. */
 const SPREAD_EVEN = 2;
 
+/** Pages drawn in advance, beyond the one pdf.js prepares itself. */
+const PRERENDER = 3;
+
 /** Below this width a two-page spread is too small to read. */
 export const SPREAD_MIN_WIDTH = 720;
 
@@ -67,10 +70,13 @@ export class PdfView {
       findController,
       annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE,
       annotationEditorMode: pdfjsLib.AnnotationEditorType.DISABLE,
+      // pdf.js's own selection effect makes dragging lag in system webviews.
+      enableSelectionRendering: false,
       // Missing from the published types.
       ...({ abortSignal: this.abort.signal } as object),
     });
     linkService.setViewer(this.viewer);
+    this.prerenderAhead();
 
     const on = (name: string, fn: (e: any) => void) =>
       this.eventBus.on(name, fn, { signal: this.abort.signal });
@@ -96,6 +102,21 @@ export class PdfView {
     this.observer = new ResizeObserver(() => this.onResize());
     this.observer.observe(container);
     container.addEventListener('wheel', (e) => this.onWheel(e), { passive: false, signal: this.abort.signal });
+  }
+
+  /** Keeps drawing further ahead, in the direction of reading, while idle. */
+  private prerenderAhead() {
+    const queue = (this.viewer as any).renderingQueue;
+    const pick = queue.getHighestPriority.bind(queue);
+    queue.getHighestPriority = (visible: any, views: unknown[], down: boolean, ...rest: unknown[]) => {
+      const due = pick(visible, views, down, ...rest);
+      if (due || !visible.views.length) return due;
+      for (let i = 1; i <= PRERENDER; i++) {
+        const next = views[down ? visible.last.id - 1 + i : visible.first.id - 1 - i];
+        if (next && !queue.isViewFinished(next)) return next;
+      }
+      return null;
+    };
   }
 
   get spread() {
@@ -233,30 +254,32 @@ export class PdfView {
     const byPage = new Map<number, { boxes: Box[]; text: string[] }>();
     for (let i = 0; i < selection.rangeCount; i++) {
       const range = selection.getRangeAt(i);
-      // Text nodes give tight boxes; element boxes would cover whole layers.
-      const walker = document.createTreeWalker(this.container, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
-        if (!range.intersectsNode(node)) continue;
-        const layer = node.parentElement?.closest<HTMLElement>('.textLayer');
-        const page = Number(layer?.closest<HTMLElement>('.page')?.dataset.pageNumber);
-        if (!layer || !page) continue;
-        const part = document.createRange();
-        part.selectNodeContents(node);
-        if (node === range.startContainer) part.setStart(node, range.startOffset);
-        if (node === range.endContainer) part.setEnd(node, range.endOffset);
-        if (part.collapsed) continue;
+      // Only the pages the selection touches: a long document has much text.
+      for (const layer of this.container.querySelectorAll<HTMLElement>('.textLayer')) {
+        const page = Number(layer.closest<HTMLElement>('.page')?.dataset.pageNumber);
+        if (!page || !range.intersectsNode(layer)) continue;
         const origin = layer.getBoundingClientRect();
-        const entry = byPage.get(page) ?? { boxes: [], text: [] };
-        for (const r of part.getClientRects()) {
-          entry.boxes.push({
-            left: r.left - origin.left,
-            top: r.top - origin.top,
-            right: r.right - origin.left,
-            bottom: r.bottom - origin.top,
-          });
+        // Text nodes give tight boxes; element boxes would cover whole layers.
+        const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+          if (!range.intersectsNode(node)) continue;
+          const part = document.createRange();
+          part.selectNodeContents(node);
+          if (node === range.startContainer) part.setStart(node, range.startOffset);
+          if (node === range.endContainer) part.setEnd(node, range.endOffset);
+          if (part.collapsed) continue;
+          const entry = byPage.get(page) ?? { boxes: [], text: [] };
+          for (const r of part.getClientRects()) {
+            entry.boxes.push({
+              left: r.left - origin.left,
+              top: r.top - origin.top,
+              right: r.right - origin.left,
+              bottom: r.bottom - origin.top,
+            });
+          }
+          entry.text.push(part.toString());
+          byPage.set(page, entry);
         }
-        entry.text.push(part.toString());
-        byPage.set(page, entry);
       }
     }
     return [...byPage].flatMap(([page, { boxes, text }]) => {

@@ -55,6 +55,9 @@ export const memoryPlatform: Platform = {
     if (!hit) throw new Error('File not found');
     return new Uint8Array(await hit.arrayBuffer());
   },
+  async readRange(path, offset, length) {
+    return (await this.readFile(path)).slice(offset, offset + length);
+  },
   writeFile: put,
   async statFile(path) {
     const hit = await match(path);

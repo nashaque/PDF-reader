@@ -9,6 +9,8 @@ export const tauriPlatform: Platform = {
   pickSavePath: (defaultName) => invoke('pick_save_path', { defaultName }),
   pickOutputs: (baseName, count) => invoke('pick_outputs', { baseName, count }),
   readFile: async (path) => new Uint8Array(await invoke<ArrayBuffer>('read_file', { path })),
+  readRange: async (path, offset, length) =>
+    new Uint8Array(await invoke<ArrayBuffer>('read_range', { path, offset, length })),
   writeFile: (path, bytes) =>
     invoke<FileStamp>('write_file', bytes, { headers: { path: encodeURIComponent(path) } }),
   statFile: (path) => invoke('stat_file', { path }),

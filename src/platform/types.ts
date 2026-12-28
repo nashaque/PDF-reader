@@ -12,6 +12,8 @@ export interface Platform {
   /** Asks for a folder and returns unused file names in it for split output. */
   pickOutputs(baseName: string, count: number): Promise<string[]>;
   readFile(path: string): Promise<Uint8Array>;
+  /** Part of a file, so a large PDF can be shown before it is read in full. */
+  readRange(path: string, offset: number, length: number): Promise<Uint8Array>;
   writeFile(path: string, bytes: Uint8Array): Promise<FileStamp>;
   /** Resolves to null when the file no longer exists. */
   statFile(path: string): Promise<FileStamp | null>;

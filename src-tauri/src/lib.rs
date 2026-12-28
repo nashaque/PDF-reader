@@ -96,6 +96,13 @@ async fn read_file(path: String, access: State<'_, Access>) -> Result<Response, 
     std::fs::read(path).map(Response::new).map_err(|e| e.to_string())
 }
 
+/// Lets the viewer fetch only the parts of a large file it is about to show.
+#[tauri::command]
+async fn read_range(path: String, offset: u64, length: usize, access: State<'_, Access>) -> Result<Response, String> {
+    let path = access.check(&path)?;
+    files::read_range(&path, offset, length).map(Response::new).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn stat_file(path: String, access: State<'_, Access>) -> Result<Option<files::Stamp>, String> {
     Ok(files::stamp(&access.check(&path)?))
@@ -174,6 +181,7 @@ pub fn run() {
             pick_save_path,
             pick_outputs,
             read_file,
+            read_range,
             write_file,
             stat_file,
             take_pending_files,
