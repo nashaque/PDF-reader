@@ -1,0 +1,215 @@
+// Reads and writes this app's highlights and comments as standard PDF
+// annotations. Annotations made by other programs are never touched.
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  PDFNumber,
+  PDFRef,
+  PDFString,
+  type PDFPage,
+} from '@cantoo/pdf-lib';
+import type { Note, NoteKind, Rect } from './types';
+
+const OWNER = 'pdfr:';
+const COMMENT_SIZE = 20;
+
+export interface AnnotationReport {
+  notes: Note[];
+  /** pdf.js ids of the app's annotations, so the viewer can hide them. */
+  annotationIds: string[];
+  encrypted: boolean;
+  signed: boolean;
+}
+
+export async function loadDocument(bytes: Uint8Array, password?: string) {
+  return PDFDocument.load(bytes, { updateMetadata: false, ...(password === undefined ? {} : { password }) });
+}
+
+const text = (dict: PDFDict, key: string) => {
+  const value = dict.lookup(PDFName.of(key));
+  return value instanceof PDFString || value instanceof PDFHexString ? value.decodeText() : undefined;
+};
+
+const numbers = (dict: PDFDict, key: string) => {
+  const value = dict.lookup(PDFName.of(key));
+  if (!(value instanceof PDFArray)) return [];
+  return value.asArray().map((_, i) => (value.lookup(i) as PDFNumber).asNumber());
+};
+
+const isOwn = (dict: PDFDict) => text(dict, 'NM')?.startsWith(OWNER) ?? false;
+
+const annotationRefs = (page: PDFPage) => page.node.Annots()?.asArray() ?? [];
+
+const bounds = (points: number[]): Rect => {
+  const xs = points.filter((_, i) => i % 2 === 0);
+  const ys = points.filter((_, i) => i % 2 === 1);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+/** File contents are untrusted: accept only well-formed data. */
+function parseNote(dict: PDFDict, page: number): Note | null {
+  try {
+    const data = JSON.parse(text(dict, 'PDFR_Data') ?? '');
+    const kind = data.kind as NoteKind;
+    if (!['highlight', 'comment', 'quote'].includes(kind)) return null;
+    let rects: Rect[];
+    if (kind === 'comment') {
+      const rect = numbers(dict, 'Rect');
+      rects = rect.length === 4 ? [bounds(rect)] : [];
+    } else {
+      const quads = numbers(dict, 'QuadPoints');
+      rects = [];
+      for (let i = 0; i + 8 <= quads.length; i += 8) rects.push(bounds(quads.slice(i, i + 8)));
+    }
+    if (!rects.length || rects.flat().some((n) => !Number.isFinite(n))) return null;
+    return {
+      id: text(dict, 'NM')!.slice(OWNER.length),
+      kind,
+      page,
+      rects,
+      color: /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#ffd54a',
+      quote: String(data.quote ?? ''),
+      // /Contents wins, so edits made in another reader are picked up.
+      body: text(dict, 'Contents') ?? '',
+      createdAt: Number(data.createdAt) || 0,
+      updatedAt: Number(data.updatedAt) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function isSigned(doc: PDFDocument) {
+  const form = doc.catalog.lookup(PDFName.of('AcroForm'));
+  if (!(form instanceof PDFDict)) return false;
+  const flags = form.lookup(PDFName.of('SigFlags'));
+  return flags instanceof PDFNumber && (flags.asNumber() & 1) === 1;
+}
+
+export async function readAnnotations(bytes: Uint8Array, password?: string): Promise<AnnotationReport> {
+  const doc = await loadDocument(bytes, password);
+  const notes: Note[] = [];
+  const annotationIds: string[] = [];
+  doc.getPages().forEach((page, index) => {
+    for (const ref of annotationRefs(page)) {
+      const dict = doc.context.lookup(ref);
+      if (!(dict instanceof PDFDict) || !isOwn(dict)) continue;
+      const note = parseNote(dict, index + 1);
+      if (!note) continue;
+      notes.push(note);
+      if (ref instanceof PDFRef) {
+        annotationIds.push(`${ref.objectNumber}R${ref.generationNumber || ''}`);
+      }
+    }
+  });
+  return { notes, annotationIds, encrypted: doc.isEncrypted, signed: isSigned(doc) };
+}
+
+function removeOwn(doc: PDFDocument, page: PDFPage) {
+  const annots = page.node.Annots();
+  if (!annots) return;
+  const own = new Set(
+    annots.asArray().filter((ref) => {
+      const dict = doc.context.lookup(ref);
+      return dict instanceof PDFDict && isOwn(dict);
+    }),
+  );
+  if (!own.size) return;
+  for (let i = annots.size() - 1; i >= 0; i--) {
+    const ref = annots.get(i);
+    const dict = doc.context.lookup(ref);
+    // Popups that another reader attached to our annotations go too.
+    const parent = dict instanceof PDFDict ? dict.get(PDFName.of('Parent')) : undefined;
+    if (own.has(ref) || (parent && own.has(parent))) {
+      annots.remove(i);
+      if (dict instanceof PDFDict) {
+        const appearance = dict.lookup(PDFName.of('AP'));
+        const normal = appearance instanceof PDFDict ? appearance.get(PDFName.of('N')) : undefined;
+        if (normal instanceof PDFRef) doc.context.delete(normal);
+      }
+      if (ref instanceof PDFRef) doc.context.delete(ref);
+    }
+  }
+}
+
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => round(parseInt(hex.slice(i, i + 2), 16) / 255));
+
+function appearance(doc: PDFDocument, bbox: Rect, content: string, multiply: boolean) {
+  const resources = multiply
+    ? { ExtGState: { M: { Type: 'ExtGState', BM: 'Multiply' } } }
+    : {};
+  return doc.context.register(
+    doc.context.stream(content, {
+      Type: 'XObject',
+      Subtype: 'Form',
+      BBox: bbox,
+      Resources: resources,
+    }),
+  );
+}
+
+function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
+  const rects = note.rects.map((r) => r.map(round) as Rect);
+  const color = rgbOf(note.color);
+  const data = {
+    kind: note.kind,
+    color: note.color,
+    quote: note.quote,
+    createdAt: note.createdAt,
+    updatedAt: note.updatedAt,
+  };
+  const common = {
+    Type: 'Annot',
+    NM: PDFString.of(OWNER + note.id),
+    Contents: PDFHexString.fromText(note.body),
+    PDFR_Data: PDFHexString.fromText(JSON.stringify(data)),
+    C: color,
+    P: page.ref,
+    F: 4, // Print
+  };
+
+  let annotation: PDFDict;
+  if (note.kind === 'comment') {
+    const [x, y] = rects[0];
+    const box: Rect = [x, y, round(x + COMMENT_SIZE), round(y + COMMENT_SIZE)];
+    const icon =
+      `${color.join(' ')} rg 0 0 0 RG 1 w ${x + 1} ${y + 1} ${COMMENT_SIZE - 2} ${COMMENT_SIZE - 2} re B ` +
+      `${x + 5} ${y + 13} m ${x + 15} ${y + 13} l ${x + 5} ${y + 9} m ${x + 15} ${y + 9} l ${x + 5} ${y + 5} m ${x + 11} ${y + 5} l S`;
+    annotation = doc.context.obj({
+      ...common,
+      Subtype: 'Text',
+      Name: 'Comment',
+      Rect: box,
+      AP: { N: appearance(doc, box, icon, false) },
+    });
+  } else {
+    const box = bounds(rects.flatMap(([x1, y1, x2, y2]) => [x1, y1, x2, y2]));
+    const fills = rects.map(([x1, y1, x2, y2]) => `${x1} ${y1} ${round(x2 - x1)} ${round(y2 - y1)} re`).join(' ');
+    annotation = doc.context.obj({
+      ...common,
+      Subtype: 'Highlight',
+      Rect: box,
+      QuadPoints: rects.flatMap(([x1, y1, x2, y2]) => [x1, y2, x2, y2, x1, y1, x2, y1]),
+      AP: { N: appearance(doc, box, `/M gs ${color.join(' ')} rg ${fills} f`, true) },
+    });
+  }
+  page.node.addAnnot(doc.context.register(annotation));
+}
+
+/** Returns a copy of the PDF whose app annotations are exactly `notes`. */
+export async function writeAnnotations(bytes: Uint8Array, notes: Note[]): Promise<Uint8Array> {
+  const doc = await loadDocument(bytes);
+  if (doc.isEncrypted) throw new Error('Writing into a password-protected PDF is not supported.');
+  const pages = doc.getPages();
+  for (const page of pages) removeOwn(doc, page);
+  for (const note of notes) {
+    const page = pages[note.page - 1];
+    if (page) addNote(doc, page, note);
+  }
+  return doc.save({ updateFieldAppearances: false });
+}

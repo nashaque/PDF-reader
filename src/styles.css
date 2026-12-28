@@ -69,10 +69,9 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 /* PDFViewer requires an absolutely positioned scroll container. */
 .viewer-container { position: absolute; inset: 0; overflow: auto; }
 .viewer-container:focus-visible { outline-offset: -3px; }
-.mode-reader .pdfViewer { padding-inline: clamp(0px, 4vw, 64px); }
+/* Margins go outside the measured box, so "page width" fits without scrolling. */
+.mode-reader .viewer-container { inset: 0 clamp(0px, 4vw, 64px); }
 .pdfViewer .page { box-shadow: 0 1px 6px rgb(0 0 0 / 0.25); }
-.is-fullscreen .toolbar { opacity: 0.25; }
-.is-fullscreen .toolbar:hover, .is-fullscreen .toolbar:focus-within { opacity: 1; }
 .is-fullscreen .toolbar .title { visibility: hidden; }
 
 .modal { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); max-width: min(440px, 92vw); padding: 16px; }
@@ -81,3 +80,42 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .modal-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 #print-root { display: none; }
+
+.dirty { color: var(--accent); }
+.swatch { width: 28px; min-height: 28px; padding: 0; }
+.swatch[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: -5px; }
+/* No z-index here: it would stop the marks blending with the page below. */
+.pdfr-layer { position: absolute; inset: 0; pointer-events: none; }
+.pdfr-layer .mark { position: absolute; mix-blend-mode: multiply; opacity: 0.6; }
+.pdfr-layer .mark.active { opacity: 0.95; outline: 2px solid #1d4fb8; }
+.pdfr-layer .pin { position: absolute; z-index: 3; width: 26px; min-height: 26px; padding: 0; color: #16181d; border-color: #16181d; pointer-events: auto; }
+.pdfr-layer .pin.active { outline: 3px solid #1d4fb8; }
+.tool-comment .viewer-container { cursor: crosshair; }
+.tool-comment .textLayer { pointer-events: none; }
+.selection-menu { position: absolute; z-index: 5; display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
+.tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
+
+.panel { width: 320px; flex: none; overflow: auto; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
+.panel-head { display: flex; justify-content: space-between; align-items: center; }
+.panel h2 { font-size: 1rem; margin: 0; }
+.panel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+.panel ul { list-style: none; margin: 0; padding: 0; }
+.note { border: 1px solid var(--border); border-left: 6px solid; border-radius: 6px; padding: 6px; margin-bottom: 8px; }
+.note.active { border-color: var(--accent); outline: 1px solid var(--accent); }
+.note-head { display: flex; gap: 4px; align-items: center; }
+.note-head > button:first-child { flex: 1; text-align: left; border-color: transparent; }
+.note blockquote { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--border); color: var(--muted); overflow-wrap: anywhere; }
+.note textarea { width: 100%; resize: vertical; }
+
+@media (max-width: 760px) {
+  .panel { position: absolute; inset: 0 0 0 auto; width: min(320px, 92%); z-index: 6; box-shadow: -4px 0 16px rgb(0 0 0 / 0.3); }
+  .toolbar .title { flex-basis: 100%; }
+}
+
+@media print {
+  html, body { overflow: visible; height: auto; background: #fff; }
+  #app { display: none; }
+  #print-root { display: block; }
+  #print-root img { display: block; width: 100%; height: 100vh; object-fit: contain; break-after: page; }
+  @page { margin: 0; }
+}

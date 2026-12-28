@@ -22,3 +22,16 @@ The brief describes a web application. The owner changed it to a desktop applica
 - **Reader mode** offers continuous scrolling or single page, with side margins and full screen. In page-at-a-time layouts the wheel, arrows and Page Up/Down turn pages.
 - **Per document** the app remembers view mode, page flow, zoom and last page, in the library record.
 - **Links inside PDFs to the outside web are disabled**, so a document cannot navigate the app window.
+
+## 2026-12-28: Review of milestones 1 and 2
+
+A separate review agent reported nine issues; all were fixed. The serious ones: two overlapping saves shared one temporary file and could have corrupted a PDF (each write now has its own); a second app instance could overwrite the first one's file permissions (now single-instance, and a second launch hands its file to the open window); and symlinks named `.pdf` could reach other files. The rest: page keys now scroll to the edge before turning; pinch zoom is proportional; reader and book views remember separate zoom levels; side margins no longer cause horizontal scrolling; the full-screen toolbar stays legible; and overlapping or failed opens no longer leak documents.
+
+## 2026-12-28: Milestone 3, annotation and notes
+
+- **Format.** Highlights and quote notes are `/Highlight` annotations with quad points and their own appearance streams; comments are `/Text` annotations. Each carries an app-specific name and a small private data entry, so they can be read back exactly while other programs' annotations are never touched. The text another reader edits (`/Contents`) wins over the private copy.
+- **Source of truth.** The file holds saved notes; the database holds unsaved ones, written on every keystroke. If a file is replaced by a copy without the notes, the app keeps its stored notes and marks them unsaved rather than dropping them.
+- **No double drawing.** pdf.js accepts a per-annotation `noView` flag, so the app's own annotations are hidden from the page canvas and drawn by an editable overlay instead. A test checks the canvas pixel.
+- **Safety.** Password-protected files are never rewritten. Signed files and files changed by another program prompt first. Saving re-reads the current file, so outside changes are preserved.
+- **Printing** renders pages from a temporary copy that includes the current notes, at 150 dpi, so what prints matches what is on screen.
+- **Found by testing:** pdf.js 6 removed `convertToViewportRectangle`; and a `z-index` on the overlay stopped highlights blending with the text.

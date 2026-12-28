@@ -16,6 +16,7 @@ export interface DocRecord {
   viewMode: ViewMode;
   pageFlow: PageFlow;
   scale: string;
+  bookScale?: string;
   lastPage: number;
   /** True while notes differ from what is written in the file. */
   dirty: boolean;

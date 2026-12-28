@@ -108,6 +108,19 @@ fn take_pending_files(pending: State<'_, Pending>) -> Vec<String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin. Two processes would overwrite each
+        // other's file grants.
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let paths = args.into_iter().skip(1).map(|a| Path::new(&cwd).join(a));
+            let granted = app.state::<Access>().grant(paths.filter(|p| p.is_file()));
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                if !granted.is_empty() {
+                    let _ = window.emit("files-dropped", granted);
+                }
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data = app.path().app_data_dir()?;

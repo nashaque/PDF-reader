@@ -47,7 +47,9 @@ impl Access {
 
     pub fn check(&self, path: &str) -> Result<PathBuf, String> {
         let path = PathBuf::from(path);
-        if self.paths.lock().unwrap().contains(&path) {
+        // A link named *.pdf must not lead to some other kind of file.
+        let leads_elsewhere = fs::canonicalize(&path).is_ok_and(|real| !is_pdf(&real));
+        if self.paths.lock().unwrap().contains(&path) && !leads_elsewhere {
             Ok(path)
         } else {
             Err("Access to this file has not been granted. Open it again.".into())

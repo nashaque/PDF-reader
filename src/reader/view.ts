@@ -2,6 +2,9 @@
 // the viewport are rendered, and only a bounded number of canvases are kept.
 import { pdfjsLib, type PDFDocumentProxy } from './pdfjs';
 import type { PageFlow, ViewMode } from '../db/db';
+import type { Note, Rect } from '../pdf-write/types';
+import { mergeLines, toPdfRect, type Box } from './anchors';
+import { drawNotes, type PageViewLike } from './overlay';
 
 const viewerModule = await import('pdfjs-dist/legacy/web/pdf_viewer.mjs');
 const { EventBus, PDFFindController, PDFLinkService, PDFViewer } = viewerModule;
@@ -28,7 +31,6 @@ export interface ViewCallbacks {
   onPage(page: number): void;
   onScale(scale: number, preset: string | undefined): void;
   onFindResult(current: number, total: number, notFound: boolean): void;
-  onPageRendered(pageNumber: number): void;
 }
 
 export class PdfView {
@@ -40,6 +42,10 @@ export class PdfView {
   private ready = false;
   private lastWheel = 0;
   private width: number;
+  private pdf: PDFDocumentProxy;
+  private notes: Note[] = [];
+  private activeNote: string | null = null;
+  onSelectNote: (id: string) => void = () => {};
 
   constructor(
     readonly container: HTMLDivElement,
@@ -47,6 +53,7 @@ export class PdfView {
     settings: ViewSettings,
     callbacks: ViewCallbacks,
   ) {
+    this.pdf = pdf;
     this.settings = { ...settings };
     this.width = container.clientWidth;
     const linkService = new PDFLinkService({ eventBus: this.eventBus });
@@ -75,7 +82,7 @@ export class PdfView {
     });
     on('pagechanging', (e) => callbacks.onPage(e.pageNumber));
     on('scalechanging', (e) => callbacks.onScale(e.scale, e.presetValue));
-    on('pagerendered', (e) => callbacks.onPageRendered(e.pageNumber));
+    on('pagerendered', (e) => this.draw(this.pageView(e.pageNumber)));
     on('updatefindcontrolstate', (e) =>
       callbacks.onFindResult(e.matchesCount.current, e.matchesCount.total, e.state === 1),
     );
@@ -128,23 +135,38 @@ export class PdfView {
   private onWheel(e: WheelEvent) {
     if (e.ctrlKey) {
       e.preventDefault();
-      this.zoom(e.deltaY < 0 ? 1 : -1);
+      // Proportional, so a trackpad pinch does not leap.
+      const delta = e.deltaMode === 0 ? e.deltaY : e.deltaY * 30;
+      if (delta) {
+        this.viewer.updateScale({
+          scaleFactor: Math.exp(-Math.max(-100, Math.min(100, delta)) / 500),
+          origin: [e.clientX, e.clientY],
+        });
+        this.settings.scale = String(this.viewer.currentScale);
+      }
       return;
     }
     if (!this.paged || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
-    const c = this.container;
-    const atEnd = e.deltaY > 0 && c.scrollTop + c.clientHeight >= c.scrollHeight - 2;
-    const atStart = e.deltaY < 0 && c.scrollTop <= 0;
-    if (!atEnd && !atStart) return;
+    if (!e.deltaY || !this.atEdge(e.deltaY > 0 ? 'bottom' : 'top')) return;
     e.preventDefault();
     if (e.timeStamp - this.lastWheel < 300) return;
     this.lastWheel = e.timeStamp;
-    this.turn(atEnd ? 1 : -1);
+    this.turn(e.deltaY > 0 ? 1 : -1);
+  }
+
+  /** Whether there is nothing left to scroll towards this side. */
+  atEdge(edge: 'top' | 'bottom' | 'left' | 'right') {
+    const c = this.container;
+    if (edge === 'top') return c.scrollTop <= 1;
+    if (edge === 'left') return c.scrollLeft <= 1;
+    if (edge === 'bottom') return c.scrollTop + c.clientHeight >= c.scrollHeight - 2;
+    return c.scrollLeft + c.clientWidth >= c.scrollWidth - 2;
   }
 
   turn(direction: 1 | -1) {
     const moved = direction > 0 ? this.viewer.nextPage() : this.viewer.previousPage();
-    if (moved && this.paged) this.container.scrollTop = 0;
+    // Reading backwards arrives at the foot of the previous page.
+    if (moved && this.paged) this.container.scrollTop = direction > 0 ? 0 : this.container.scrollHeight;
   }
 
   goToPage(page: number) {
@@ -172,6 +194,97 @@ export class PdfView {
 
   closeFind() {
     this.eventBus.dispatch('findbarclose', { source: this });
+  }
+
+  private pageView(page: number): PageViewLike | undefined {
+    return this.viewer.getPageView(page - 1) as PageViewLike | undefined;
+  }
+
+  private draw(pageView: PageViewLike | undefined) {
+    if (pageView) drawNotes(pageView, this.notes, this.activeNote, (id) => this.onSelectNote(id));
+  }
+
+  setNotes(notes: Note[], active: string | null) {
+    // Redraw only the pages whose notes may have changed.
+    const touched = new Set([...this.notes, ...notes].map((n) => n.page));
+    this.notes = notes;
+    this.activeNote = active;
+    for (const page of touched) this.draw(this.pageView(page));
+  }
+
+  /** Stops pdf.js drawing annotations that this app draws itself. */
+  hideAnnotations(ids: string[]) {
+    if (!ids.length) return;
+    for (const id of ids) this.pdf.annotationStorage.setValue(id, { noView: true, noPrint: true });
+    if (this.ready) this.viewer.refresh();
+  }
+
+  /** The current text selection, as PDF rectangles for each page. */
+  selection(): { page: number; rects: Rect[]; text: string }[] {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !this.container.contains(selection.anchorNode)) return [];
+    const byPage = new Map<number, { boxes: Box[]; text: string[] }>();
+    for (let i = 0; i < selection.rangeCount; i++) {
+      const range = selection.getRangeAt(i);
+      // Text nodes give tight boxes; element boxes would cover whole layers.
+      const walker = document.createTreeWalker(this.container, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+        if (!range.intersectsNode(node)) continue;
+        const layer = node.parentElement?.closest<HTMLElement>('.textLayer');
+        const page = Number(layer?.closest<HTMLElement>('.page')?.dataset.pageNumber);
+        if (!layer || !page) continue;
+        const part = document.createRange();
+        part.selectNodeContents(node);
+        if (node === range.startContainer) part.setStart(node, range.startOffset);
+        if (node === range.endContainer) part.setEnd(node, range.endOffset);
+        if (part.collapsed) continue;
+        const origin = layer.getBoundingClientRect();
+        const entry = byPage.get(page) ?? { boxes: [], text: [] };
+        for (const r of part.getClientRects()) {
+          entry.boxes.push({
+            left: r.left - origin.left,
+            top: r.top - origin.top,
+            right: r.right - origin.left,
+            bottom: r.bottom - origin.top,
+          });
+        }
+        entry.text.push(part.toString());
+        byPage.set(page, entry);
+      }
+    }
+    return [...byPage].flatMap(([page, { boxes, text }]) => {
+      const pageView = this.pageView(page);
+      if (!pageView || !boxes.length) return [];
+      const rects = mergeLines(boxes).map((b) => toPdfRect(b, pageView.viewport));
+      return rects.length ? [{ page, rects, text: text.join(' ').replace(/\s+/g, ' ').trim() }] : [];
+    });
+  }
+
+  /** The page and PDF position under a point in the window. */
+  pointAt(clientX: number, clientY: number) {
+    const pageDiv = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('.page');
+    const page = Number(pageDiv?.dataset.pageNumber);
+    const pageView = page ? this.pageView(page) : undefined;
+    const layer = pageDiv?.querySelector('.canvasWrapper');
+    if (!pageView || !layer) return null;
+    const origin = layer.getBoundingClientRect();
+    const [x, y] = pageView.viewport.convertToPdfPoint(clientX - origin.left, clientY - origin.top);
+    return { page, x, y };
+  }
+
+  /** The top-right corner of a page's content, for keyboard-placed comments. */
+  async cornerOf(page: number) {
+    const [, , x2, y2] = (await this.pdf.getPage(page)).view;
+    return { x: x2 - 40, y: y2 - 40 };
+  }
+
+  reveal(note: Note) {
+    const [x1, , , y2] = note.rects[0];
+    this.viewer.scrollPageIntoView({
+      pageNumber: note.page,
+      destArray: [null, { name: 'XYZ' }, Math.max(0, x1 - 40), y2 + 60, null],
+      allowNegativeOffset: true,
+    });
   }
 
   destroy() {

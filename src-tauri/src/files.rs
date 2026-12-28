@@ -4,6 +4,7 @@ use serde::Serialize;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -28,6 +29,9 @@ pub fn stamp(path: &Path) -> Option<Stamp> {
     })
 }
 
+/// Keeps overlapping writes from sharing a temporary file.
+static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+
 /// Writes to a temporary file beside `path`, then renames it into place, so a
 /// failure never leaves a half-written PDF. Symlinks are followed and the
 /// existing file's permissions are kept.
@@ -41,12 +45,13 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a file path"))?;
     let temp = target.with_file_name(format!(
-        ".{}.{}.tmp",
+        ".{}.{}-{}.tmp",
         name.to_string_lossy(),
-        std::process::id()
+        std::process::id(),
+        NEXT_TEMP.fetch_add(1, Ordering::Relaxed)
     ));
     let result = (|| {
-        let mut file = fs::File::create(&temp)?;
+        let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
         file.write_all(bytes)?;
         if let Some(meta) = &existing {
             file.set_permissions(meta.permissions())?;
