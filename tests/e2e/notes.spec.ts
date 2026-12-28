@@ -65,14 +65,14 @@ test('highlights, the writing pad and comments persist across a reload', async (
   await expect(page.locator('.pdfr-layer .mark')).toHaveCount(3);
   await expect(page.locator('.panel .note')).toHaveCount(2);
   await expect(page.locator('.panel blockquote')).toContainText('Line 7 of page 1');
-  await expect(page.getByText('Unsaved changes')).toBeAttached();
+  await expect(page.locator('.toolbar .dirty')).toBeAttached();
 
   await page.reload();
   await openFile(page, 'sample');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await expect(page.getByLabel('Notes for this PDF')).toHaveValue(/Worth citing$/);
   await expect(page.locator('.panel .note')).toHaveCount(3);
-  await page.getByRole('button', { name: 'Comments', exact: true }).click();
+  await page.getByRole('button', { name: /^Comments/ }).click();
   await expect(page.locator('.panel .note')).toHaveCount(2);
   expect(errors).toEqual([]);
 });
@@ -95,7 +95,7 @@ test('the writing pad travels inside the saved PDF', async ({ page }) => {
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
   await page.getByLabel('Notes for this PDF').fill('Kept in the file');
   await page.keyboard.press('Control+s');
-  await expect(page.getByText('Unsaved changes')).not.toBeAttached();
+  await expect(page.locator('.toolbar .dirty')).not.toBeAttached();
   await reopenAs(page, '/files/sample.pdf', 'sent.pdf');
   await expect(page.getByTitle('/files/sent.pdf')).toBeVisible();
   await expect(page.getByLabel('Notes for this PDF')).toHaveValue('Kept in the file');
@@ -136,7 +136,7 @@ test('saved annotations are read back from the file and hidden from the page can
   await page.getByRole('button', { name: 'Annotate' }).click();
   await selectLine(page, 2);
   await page.keyboard.press('Control+s');
-  await expect(page.getByText('Unsaved changes')).not.toBeAttached();
+  await expect(page.locator('.toolbar .dirty')).not.toBeAttached();
 
   // Forget the database, keeping only the file: notes must come from the PDF.
   await page.goto('/');
@@ -168,7 +168,7 @@ test('saved annotations are read back from the file and hidden from the page can
 
 test('deleting a note removes it from the page', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Comments', exact: true }).click();
+  await page.getByRole('button', { name: /^Comments/ }).click();
   await page.getByRole('button', { name: 'Comment on this page' }).click();
   await expect(page.locator('.pdfr-layer .pin')).toHaveCount(1);
   await page.getByRole('button', { name: 'Delete comment on page 1' }).click();
@@ -177,11 +177,11 @@ test('deleting a note removes it from the page', async ({ page }) => {
 
 test('a copy of an annotated file does not take the original notes', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Comments', exact: true }).click();
+  await page.getByRole('button', { name: /^Comments/ }).click();
   await page.getByRole('button', { name: 'Comment on this page' }).click();
   await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('original');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByText('Unsaved changes')).not.toBeAttached();
+  await expect(page.locator('.toolbar .dirty')).not.toBeAttached();
   await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('original, edited');
 
   await page.evaluate(async () => {
@@ -196,7 +196,7 @@ test('a copy of an annotated file does not take the original notes', async ({ pa
 
   await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Open sample.pdf' }).click();
-  await page.getByRole('button', { name: 'Comments', exact: true }).and(page.locator('[aria-pressed="false"]')).click({ timeout: 1000 }).catch(() => {});
+  await page.getByRole('button', { name: /^Comments/ }).and(page.locator('[aria-pressed="false"]')).click({ timeout: 1000 }).catch(() => {});
   await expect(page.getByRole('textbox', { name: 'Comment on page 1' })).toHaveValue('original, edited');
 });
 

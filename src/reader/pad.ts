@@ -30,3 +30,15 @@ export function migrateNotes(notes: Note[], pad: string) {
   const next = notes.map((n) => (old.includes(n) ? { ...n, kind: 'highlight' as const, body: '' } : n));
   return { notes: next, pad: text, moved: true };
 }
+
+const CITATION = /\(p\. (\d+)\)/g;
+
+/** The pages the pad refers to, in order. */
+export const citedPages = (text: string) =>
+  [...new Set([...text.matchAll(CITATION)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+
+/** The page of the `(p. N)` reference under the caret, if any. */
+export const citationAt = (text: string, at: number) =>
+  [...text.matchAll(CITATION)]
+    .filter((m) => at >= m.index && at <= m.index + m[0].length)
+    .map((m) => Number(m[1]))[0];

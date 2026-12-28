@@ -7,6 +7,9 @@ const SIZES = [
   { width: 360, height: 640 },
   { width: 600, height: 800 },
   { width: 768, height: 1024 },
+  // A 1440 px screen at 150% and 125% display scaling.
+  { width: 960, height: 600 },
+  { width: 1152, height: 720 },
   { width: 1440, height: 900 },
 ];
 
@@ -33,7 +36,7 @@ for (const size of SIZES) {
     // There must still be room to read.
     const viewer = (await page.locator('.viewport').boundingBox())!;
     expect(viewer.height).toBeGreaterThan(size.height * 0.4);
-    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await page.getByRole('button', { name: /^Comments/ }).click();
     expect(await clipped(page)).toEqual([]);
     await page.getByRole('button', { name: 'Close comments panel' }).click();
     await page.getByRole('button', { name: 'Tools' }).click();
@@ -60,7 +63,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await page.getByLabel('Notes for this PDF').fill('Something');
     expect(await scan(page), 'notes').toEqual([]);
-    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    await page.getByRole('button', { name: /^Comments/ }).click();
     await page.getByRole('button', { name: 'Comment on this page' }).click();
     await page.getByRole('button', { name: 'Annotate' }).click();
     expect(await scan(page), 'reader').toEqual([]);

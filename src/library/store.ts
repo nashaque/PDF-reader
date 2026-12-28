@@ -48,6 +48,8 @@ export async function refresh() {
 
 /** Shows what is stored at once, then marks missing files. */
 export async function load() {
+  // Search must see what was just typed.
+  await (await import('../reader/notes')).flushPad();
   await refresh();
   await checkFiles();
   await refresh();

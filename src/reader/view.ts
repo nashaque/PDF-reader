@@ -18,6 +18,11 @@ const SPREAD_EVEN = 2;
 
 /** Pages drawn in advance, beyond the one pdf.js prepares itself. */
 const PRERENDER = 3;
+/** Canvas memory beyond which nothing more is drawn ahead, and at which far pages are freed. */
+const PRERENDER_BUDGET = 160 << 20;
+const CANVAS_BUDGET = 240 << 20;
+/** Sharpness limit for one page (about 33 MB of bitmap). */
+const MAX_PAGE_PIXELS = 1 << 23;
 
 /** Below this width a two-page spread is too small to read. */
 export const SPREAD_MIN_WIDTH = 720;
@@ -72,6 +77,7 @@ export class PdfView {
       annotationEditorMode: pdfjsLib.AnnotationEditorType.DISABLE,
       // pdf.js's own selection effect makes dragging lag in system webviews.
       enableSelectionRendering: false,
+      maxCanvasPixels: MAX_PAGE_PIXELS,
       // Missing from the published types.
       ...({ abortSignal: this.abort.signal } as object),
     });
@@ -88,7 +94,10 @@ export class PdfView {
     });
     on('pagechanging', (e) => callbacks.onPage(e.pageNumber));
     on('scalechanging', (e) => callbacks.onScale(e.scale, e.presetValue));
-    on('pagerendered', (e) => this.draw(this.pageView(e.pageNumber)));
+    on('pagerendered', (e) => {
+      this.draw(this.pageView(e.pageNumber));
+      this.trimCanvases();
+    });
     on('updatefindcontrolstate', (e) =>
       callbacks.onFindResult(e.matchesCount.current, e.matchesCount.total, e.state === 1),
     );
@@ -110,13 +119,59 @@ export class PdfView {
     const pick = queue.getHighestPriority.bind(queue);
     queue.getHighestPriority = (visible: any, views: unknown[], down: boolean, ...rest: unknown[]) => {
       const due = pick(visible, views, down, ...rest);
-      if (due || !visible.views.length) return due;
+      if (due || !visible.views.length || this.canvasBytes() >= PRERENDER_BUDGET) return due;
       for (let i = 1; i <= PRERENDER; i++) {
         const next = views[down ? visible.last.id - 1 + i : visible.first.id - 1 - i];
         if (next && !queue.isViewFinished(next)) return next;
       }
       return null;
     };
+  }
+
+  private canvasBytes() {
+    let bytes = 0;
+    for (const canvas of this.container.querySelectorAll('canvas')) bytes += canvas.width * canvas.height * 4;
+    return bytes;
+  }
+
+  /** Frees the pages furthest from the reader while memory is over budget. */
+  private trimCanvases() {
+    let bytes = this.canvasBytes();
+    if (bytes <= CANVAS_BUDGET) return;
+    const here = this.viewer.currentPageNumber;
+    const drawn = [...this.container.querySelectorAll<HTMLElement>('.page')]
+      .map((div) => ({ page: Number(div.dataset.pageNumber), canvas: div.querySelector('canvas') }))
+      .filter((p) => p.canvas && Math.abs(p.page - here) > 2)
+      .sort((a, b) => Math.abs(b.page - here) - Math.abs(a.page - here));
+    for (const { page, canvas } of drawn) {
+      if (bytes <= CANVAS_BUDGET) break;
+      bytes -= canvas!.width * canvas!.height * 4;
+      (this.viewer.getPageView(page - 1) as unknown as { reset(): void }).reset();
+      // Releases the backing store at once rather than at garbage collection.
+      canvas!.width = canvas!.height = 0;
+    }
+  }
+
+  /** Learns every page's size, so the scroll bar does not jump in mixed documents. */
+  async measurePages() {
+    for (let i = 2; i <= Math.min(this.pdf.numPages, 3000); i++) {
+      const view = this.viewer.getPageView(i - 1) as unknown as { pdfPage?: unknown; setPdfPage(p: unknown): void };
+      if (!view || view.pdfPage) continue;
+      const page = await this.pdf.getPage(i);
+      if (this.abort.signal.aborted) return;
+      if (!view.pdfPage) view.setPdfPage(page);
+      if (i % 20 === 0) await new Promise((r) => setTimeout(r));
+    }
+  }
+
+  /** Draws the eye to a note that was just jumped to. */
+  flash(id: string) {
+    setTimeout(() => {
+      for (const el of this.container.querySelectorAll(`[data-note="${CSS.escape(id)}"]`)) {
+        el.classList.add('flash');
+        setTimeout(() => el.classList.remove('flash'), 1400);
+      }
+    }, 120);
   }
 
   get spread() {
@@ -312,7 +367,8 @@ export class PdfView {
     const [x1, , , y2] = note.rects[0];
     this.viewer.scrollPageIntoView({
       pageNumber: note.page,
-      destArray: [null, { name: 'XYZ' }, Math.max(0, x1 - 40), y2 + 60, null],
+      // Leaves about 28 screen pixels above the line.
+      destArray: [null, { name: 'XYZ' }, Math.max(0, x1 - 40), y2 + 28 / (this.viewer.currentScale * (96 / 72)), null],
       allowNegativeOffset: true,
     });
   }

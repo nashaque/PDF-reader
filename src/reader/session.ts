@@ -2,11 +2,11 @@
 import { signal } from '@preact/signals';
 import { docByPath, docsByFingerprint, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
 import type { AnnotationReport } from '../pdf-write/annotations';
-import { pdfTask } from '../pdf-write/client';
+import { pdfTask, resetPdfWorker } from '../pdf-write/client';
 import type { Note } from '../pdf-write/types';
 import { fileName, platform } from '../platform';
 import { alertUser, choose } from '../ui/dialog';
-import { activeNote, notes, pad, padCursor } from './notes';
+import { activeNote, flushPad, notes, pad, padCursor } from './notes';
 import { migrateNotes } from './pad';
 import { CancelledError, FileSource, fingerprintOf, isEncrypted, loadPdf, type PDFDocumentProxy } from './pdfjs';
 
@@ -20,6 +20,8 @@ export interface Session {
   hidden: string[];
   /** False while the file's notes are still being read; nothing can be edited. */
   ready: boolean;
+  /** Reading them failed; opening again retries. */
+  failed?: boolean;
 }
 
 export const session = signal<Session | null>(null);
@@ -94,6 +96,19 @@ async function loadNotes(
   };
 }
 
+/** Longest the notes of a file may take to load before offering a retry. */
+const PATIENCE = 90_000;
+
+function within<T>(work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      resetPdfWorker();
+      reject(new Error('This is taking too long.'));
+    }, PATIENCE);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 let latestRequest = 0;
 
 /**
@@ -139,9 +154,16 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
     visible = true;
     shown(true);
 
-    const bytes = await platform.readFile(path);
-    const report = await pdfTask('readAnnotations', bytes, encrypted ? (password ?? '') : undefined).catch(() => null);
-    await source.finish(pdf, bytes);
+    const bytes = await within(platform.readFile(path));
+    let report: AnnotationReport | null = null;
+    try {
+      report = await within(pdfTask('readAnnotations', bytes, encrypted ? (password ?? '') : undefined));
+    } catch (error) {
+      // A protected file is never written, so going without its notes is safe.
+      // Any other file stays read-only: saving unread could erase what is in it.
+      if (!encrypted) throw error;
+    }
+    await within(source.finish(pdf, bytes));
     const fileChanged =
       !!record.stamp && (record.stamp.size !== stamp.size || record.stamp.modifiedMs !== stamp.modifiedMs);
     const differentContent = fileChanged && !!record.fingerprint && record.fingerprint !== fingerprint;
@@ -166,9 +188,11 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
       ready: true,
     };
   } catch (error) {
-    if (!(error instanceof CancelledError)) {
-      const what = visible ? 'Could not read the notes in' : 'Could not open';
-      await alertUser(`${what} ${fileName(path)}. ${error instanceof Error ? error.message : error}`);
+    if (visible && session.value) {
+      // The pages stay readable; the reader offers to try again.
+      session.value = { ...session.value, failed: true };
+    } else if (!(error instanceof CancelledError)) {
+      await alertUser(`Could not open ${fileName(path)}. ${error instanceof Error ? error.message : error}`);
     }
     shown(false);
   } finally {
@@ -180,6 +204,7 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
 async function close() {
   const current = session.value;
   if (!current) return;
+  await flushPad();
   session.value = null;
   await current.pdf.loadingTask.destroy();
 }

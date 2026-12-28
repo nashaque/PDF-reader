@@ -17,7 +17,12 @@ export const notes = signal<Note[]>([]);
 /** The document's free writing. */
 export const pad = signal('');
 export const activeNote = signal<string | null>(null);
-export const panel = signal<'notes' | 'comments' | null>(null);
+const lastPanel = localStorage.getItem('panel');
+/** Which side panel is open. A narrow window starts without one over the page. */
+export const panel = signal<'notes' | 'comments' | null>(
+  innerWidth >= 760 && (lastPanel === 'notes' || lastPanel === 'comments') ? lastPanel : null,
+);
+panel.subscribe((open) => localStorage.setItem('panel', open ?? ''));
 
 /** Where quotes go in the pad; the end when the user has not placed a cursor. */
 export const padCursor = { at: undefined as number | undefined };
@@ -34,9 +39,26 @@ function changed() {
   if (!session.value?.doc.dirty) updateDoc({ dirty: true });
 }
 
+/** True between a keystroke and the draft reaching the database. */
+export const padPending = signal(false);
+let draft: { id: string; text: string } | undefined;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Writes any waiting draft now. Call before leaving the document or the app. */
+export async function flushPad() {
+  clearTimeout(timer);
+  const waiting = draft;
+  draft = undefined;
+  if (waiting) await patchDoc(waiting.id, { pad: waiting.text });
+  if (!draft) padPending.value = false;
+}
+
 export function editPad(text: string) {
   pad.value = text;
-  void patchDoc(session.value!.doc.id, { pad: text });
+  draft = { id: session.value!.doc.id, text };
+  padPending.value = true;
+  clearTimeout(timer);
+  timer = setTimeout(() => void flushPad(), 500);
   changed();
 }
 
@@ -73,6 +95,14 @@ export function editNote(id: string, change: Partial<Pick<Note, 'body' | 'color'
     void putNote({ ...next, docId });
     return next;
   });
+  changed();
+}
+
+/** Puts back a note that was just deleted from the same document. */
+export function restoreNote(note: Note) {
+  if (notes.value.some((n) => n.id === note.id)) return;
+  notes.value = [...notes.value, note];
+  void putNote({ ...note, docId: session.value!.doc.id });
   changed();
 }
 

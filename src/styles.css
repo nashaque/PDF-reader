@@ -8,6 +8,7 @@
   --accent: #1d4fb8;
   --accent-text: #ffffff;
   --danger: #a3161a;
+  --paper: #faf8f3;
   color-scheme: light dark;
   font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
@@ -22,6 +23,7 @@
     --accent: #8fb0ff;
     --accent-text: #0d1526;
     --danger: #ff9a9a;
+    --paper: #1c1f25;
   }
 }
 * { box-sizing: border-box; }
@@ -75,6 +77,8 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 /* Full screen is only the page: the bar slides in over it when asked for. */
 .reader.is-fullscreen { position: relative; overflow: hidden; }
 .is-fullscreen > .toolbar { position: absolute; inset: 0 0 auto; z-index: 8; translate: 0 -100%; }
+.is-fullscreen .panel { position: absolute; inset: 0 0 0 auto; z-index: 6; box-shadow: -4px 0 16px rgb(0 0 0 / 0.3); }
+.is-fullscreen .resize-x { display: none; }
 .is-fullscreen > .toolbar.revealed, .is-fullscreen > .toolbar:has(:focus-visible) { translate: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
 
 .modal { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); max-width: min(440px, 92vw); padding: 16px; }
@@ -86,7 +90,8 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 
 .dirty { color: var(--accent); }
 .swatch { width: 28px; min-height: 28px; padding: 0; }
-.swatch[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: -5px; }
+.swatch[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: -5px; box-shadow: 0 0 0 2px var(--accent); }
+.tool-highlight .textLayer, .tool-highlight .textLayer span { cursor: crosshair; }
 /* No z-index here: it would stop the marks blending with the page below. */
 .pdfr-layer { position: absolute; inset: 0; pointer-events: none; }
 .pdfr-layer .mark { position: absolute; mix-blend-mode: multiply; opacity: 0.6; }
@@ -98,11 +103,42 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .selection-menu { position: absolute; z-index: 5; display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
 .tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
 
-.panel { width: 320px; flex: none; overflow: auto; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
+.panel { flex: none; max-width: 70vw; overflow: auto; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; }
 .panel h2 { font-size: 1rem; margin: 0; }
 .panel h3 { font-size: 0.9rem; margin: 10px 0 6px; }
-.panel .pad { width: 100%; flex: 1 0 45%; min-height: 160px; resize: vertical; }
+.panel ul, .panel h3, .panel-actions, .pad-foot, .citations { flex: none; }
+.panel .pad { width: 100%; flex: none; resize: none; padding: 14px 16px; background: var(--paper); line-height: 1.6; }
+.save-state { margin-left: auto; margin-right: 6px; font-size: 0.8rem; color: var(--muted); }
+.resize-x { width: 5px; flex: none; cursor: col-resize; touch-action: none; background: var(--border); }
+.resize-y { height: 9px; flex: none; cursor: row-resize; touch-action: none; border-block: 3px solid var(--surface); background: var(--border); }
+.citations, .pad-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.card-actions { display: flex; gap: 2px; margin-left: auto; opacity: 0; }
+.card:hover .card-actions, .card:focus-within .card-actions, .card.active .card-actions { opacity: 1; }
+@media (hover: none) { .card-actions { opacity: 1; } }
+.note-head { flex-wrap: wrap; }
+.note blockquote.snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+.icon { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.count-badge { margin-left: 5px; font-size: 0.75rem; border: 1px solid currentColor; border-radius: 999px; padding: 0 5px; }
+.has-pad { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-left: 5px; vertical-align: 6px; }
+
+.status-pill, .pen-pill { position: absolute; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+.status-pill { left: 10px; bottom: 10px; }
+.pen-pill { right: 14px; top: 10px; }
+.pen-pill .dot { width: 12px; height: 12px; border-radius: 50%; }
+.page-pill { position: absolute; z-index: 5; right: 18px; bottom: 12px; padding: 2px 10px; border-radius: 999px; background: rgb(0 0 0 / 0.55); color: #fff; pointer-events: none; }
+.edge-cue { position: absolute; inset: 0 0 auto; height: 3px; z-index: 7; background: var(--accent); opacity: 0.45; }
+.toast-host { position: fixed; left: 50%; bottom: 56px; translate: -50% 0; z-index: 20; }
+.toast { display: flex; align-items: center; gap: 10px; white-space: nowrap; padding: 6px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
+
+/* A page not drawn yet shows its number on a gently pulsing sheet. */
+.pdfViewer .page:not(:has(canvas)) { background: #f2f2f2; animation: sheet 1.4s ease-in-out infinite alternate; }
+.pdfViewer .page:not(:has(canvas))::after { content: attr(data-page-number); position: absolute; inset: 0; display: grid; place-items: center; color: #555; font-size: 1.6rem; }
+@keyframes sheet { to { background: #e2e2e2; } }
+.pdfr-layer .flash { animation: flash 0.45s ease-in-out 3; }
+@keyframes flash { 50% { scale: 1.12; filter: brightness(0.75); } }
+@media (prefers-reduced-motion: reduce) { .pdfViewer .page, .pdfr-layer .flash { animation: none !important; } .pdfr-layer .flash { outline: 3px solid #1d4fb8; } }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .panel ul { list-style: none; margin: 0; padding: 0; }
 .note { border: 1px solid var(--border); border-left: 6px solid; border-radius: 6px; padding: 6px; margin-bottom: 8px; }
@@ -113,7 +149,8 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .note textarea { width: 100%; resize: vertical; }
 
 @media (max-width: 760px) {
-  .panel { position: absolute; inset: 0 0 0 auto; width: min(320px, 92%); z-index: 6; box-shadow: -4px 0 16px rgb(0 0 0 / 0.3); }
+  .panel { position: absolute; inset: 0 0 0 auto; max-width: 92%; z-index: 6; box-shadow: -4px 0 16px rgb(0 0 0 / 0.3); }
+  .resize-x { display: none; }
   .toolbar .title { flex-basis: 100%; }
   /* Little room: the colours appear while the highlighter is on. */
   .toolbar .swatches:not(:has([aria-pressed='true'])) { display: none; }

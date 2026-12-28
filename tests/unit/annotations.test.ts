@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString } from '@cantoo/pdf-lib';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readAnnotations, writeAnnotations } from '../../src/pdf-write/annotations';
@@ -113,5 +113,39 @@ describe('the writing pad in the file', () => {
     expect((await readAnnotations(written.bytes)).pad).toBe('Ideas — ünïcode\nsecond line');
     const cleared = await writeAnnotations(written.bytes, [], '');
     expect((await readAnnotations(cleared.bytes)).pad).toBe('');
+  });
+});
+
+describe('sharing and other readers', () => {
+  const blank = async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    return doc.save();
+  };
+  const contains = async (bytes: Uint8Array, secret: string) => {
+    const doc = await PDFDocument.load(bytes);
+    return doc.context.enumerateIndirectObjects().some(([, object]) => {
+      if (!(object instanceof PDFRawStream)) return false;
+      return new TextDecoder().decode(decodePDFRawStream(object).decode()).includes(secret);
+    });
+  };
+
+  it('keeps the pad compressed, and leaves none of it in a clean copy', async () => {
+    const written = await writeAnnotations(await blank(), [], 'private thought '.repeat(20));
+    expect(Buffer.from(written.bytes).includes('private thought')).toBe(false);
+    expect(await contains(written.bytes, 'private thought')).toBe(true);
+    const shared = await writeAnnotations(written.bytes, [note({ kind: 'comment', body: 'public' })], '');
+    expect(await contains(shared.bytes, 'private thought')).toBe(false);
+    expect((await readAnnotations(shared.bytes)).notes[0].body).toBe('public');
+  });
+
+  it('shows a comment’s passage to other readers without repeating it here', async () => {
+    for (const body of ['Check this', '']) {
+      const written = await writeAnnotations(await blank(), [note({ kind: 'comment', quote: 'the passage', body })]);
+      const doc = await PDFDocument.load(written.bytes);
+      const annot = doc.getPage(0).node.Annots()!.lookup(0) as PDFDict;
+      expect((annot.lookup(PDFName.of('Contents')) as PDFHexString).decodeText()).toContain('“the passage”');
+      expect((await readAnnotations(written.bytes)).notes[0].body).toBe(body);
+    }
   });
 });

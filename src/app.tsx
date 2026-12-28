@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import { lazy } from './ui/lazy';
 import { platform } from './platform';
 import { DialogHost } from './ui/dialog';
+import { ToastHost } from './ui/toast';
 
 export type Route = 'library' | 'reader' | 'tools';
 export const route = signal<Route>('library');
@@ -47,6 +48,7 @@ export function App() {
           {current === 'tools' && <Tools />}
       </main>
       <DialogHost />
+      <ToastHost />
     </>
   );
 }

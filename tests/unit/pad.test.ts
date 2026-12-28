@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note } from '../../src/pdf-write/types';
-import { insertBlock, migrateNotes, quoteBlock } from '../../src/reader/pad';
+import { citationAt, citedPages, insertBlock, migrateNotes, quoteBlock } from '../../src/reader/pad';
 
 const note = (change: Partial<Note>): Note => ({
   id: 'a', kind: 'highlight', page: 1, rects: [[0, 0, 10, 10]], color: '#ffd54a',
@@ -29,5 +29,14 @@ describe('the writing pad', () => {
     ]);
     // Running it again changes nothing.
     expect(migrateNotes(moved.notes, moved.pad).moved).toBe(false);
+  });
+});
+
+describe('citations', () => {
+  it('finds the pages referred to, and the one under the caret', () => {
+    const text = 'see (p. 12) and (p. 3), again (p. 12)';
+    expect(citedPages(text)).toEqual([3, 12]);
+    expect(citationAt(text, 6)).toBe(12);
+    expect(citationAt(text, 0)).toBeUndefined();
   });
 });

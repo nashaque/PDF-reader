@@ -1,31 +1,68 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { Note } from '../pdf-write/types';
-import { activeNote, editNote, notes } from '../reader/notes';
+import { activeNote, editNote, notes, removeNote } from '../reader/notes';
 import { inReadingOrder } from '../reader/pad';
-import { ColorSelect, remove, SidePanel } from './shared';
+import { confirmAction } from '../ui/dialog';
+import { ColorSelect, SidePanel } from './shared';
+
+const focusViewer = () => document.querySelector<HTMLElement>('.viewer-container')?.focus({ preventScroll: true });
+
+async function remove(note: Note) {
+  if (note.body && !(await confirmAction('Delete this comment and its text?', 'Delete'))) return;
+  removeNote(note.id);
+  document.querySelector<HTMLElement>('.panel-head button')?.focus();
+}
 
 function Comment({ note, active, onReveal }: { note: Note; active: boolean; onReveal: (n: Note) => void }) {
   const ref = useRef<HTMLLIElement>(null);
+  /** The text as it was when editing began, for Esc. */
+  const before = useRef(note.body);
+  const edit = () => ref.current?.querySelector('textarea')?.focus({ preventScroll: true });
+
   useEffect(() => {
     if (!active) return;
     ref.current?.scrollIntoView({ block: 'nearest' });
     // Activating a comment on the page moves the keyboard to its text.
-    ref.current?.querySelector('textarea')?.focus({ preventScroll: true });
+    edit();
   }, [active]);
+
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      focusViewer();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      // A new, still empty comment is taken back altogether.
+      if (!before.current && note.createdAt === note.updatedAt) removeNote(note.id);
+      else if (note.body !== before.current) editNote(note.id, { body: before.current });
+      if (!before.current && note.body === '') removeNote(note.id);
+      activeNote.value = null;
+      focusViewer();
+    }
+  };
+
   return (
-    <li ref={ref} class={`note${active ? ' active' : ''}`} style={{ borderLeftColor: note.color }}>
+    <li ref={ref} class={`note card${active ? ' active' : ''}`} style={{ borderLeftColor: note.color }}>
       <div class="note-head">
         <button onClick={() => onReveal(note)}>Page {note.page}</button>
-        <ColorSelect note={note} />
-        <button aria-label={`Delete comment on page ${note.page}`} onClick={() => void remove(note)}>Delete</button>
+        <span class="card-actions">
+          <ColorSelect note={note} />
+          <button aria-label={`Jump to comment on page ${note.page}`} onClick={() => onReveal(note)}>Jump</button>
+          <button aria-label={`Edit comment on page ${note.page}`} onClick={edit}>Edit</button>
+          <button aria-label={`Delete comment on page ${note.page}`} onClick={() => void remove(note)}>Delete</button>
+        </span>
       </div>
-      {note.quote && <blockquote>{note.quote}</blockquote>}
+      {note.quote && <blockquote class="snippet">{note.quote}</blockquote>}
       <textarea
         rows={2}
         aria-label={`Comment on page ${note.page}`}
-        placeholder="Write a comment…"
+        placeholder="Write a comment… (Ctrl+Enter to finish)"
         value={note.body}
-        onFocus={() => (activeNote.value = note.id)}
+        onFocus={() => {
+          before.current = note.body;
+          activeNote.value = note.id;
+        }}
+        onKeyDown={onKey}
         onInput={(e) => editNote(note.id, { body: e.currentTarget.value })}
       />
     </li>

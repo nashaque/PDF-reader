@@ -4,7 +4,7 @@ import { docByPath, newDoc, patchDoc, putDoc, replaceNotes, type DocRecord } fro
 import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
 import { alertUser, choose, confirmAction } from '../ui/dialog';
-import { notes, pad } from './notes';
+import { flushPad, notes, pad } from './notes';
 import { documentOptions, fingerprintOf, pdfjsLib } from './pdfjs';
 import { exclusive, session, updateDoc, type Session } from './session';
 
@@ -128,11 +128,51 @@ async function saveCopy(open: Session): Promise<boolean> {
   return true;
 }
 
+/** A copy for sharing: highlights and comments, but not the notes pad. */
+async function cleanCopy(open: Session): Promise<boolean> {
+  if (open.encrypted) {
+    await alertUser('Password-protected PDFs cannot be rewritten.');
+    return false;
+  }
+  const path = await platform.pickSavePath(open.doc.name.replace(/\.pdf$/i, '') + '-shared.pdf');
+  if (!path) return false;
+  if (path === open.doc.path) {
+    await alertUser('Choose another name: this copy must not replace the file that holds your notes.');
+    return false;
+  }
+  const existing = await docByPath(path);
+  if (existing && (existing.dirty || existing.pad)) {
+    const go = await confirmAction(`${existing.name} has its own notes. Replacing the file discards them.`, 'Replace');
+    if (!go) return false;
+  }
+  const { bytes } = await pdfTask('writeAnnotations', await platform.readFile(open.doc.path), notes.value, '');
+  await platform.writeFile(path, bytes);
+  if (existing) {
+    // The next open reads the new file afresh.
+    await replaceNotes(existing.id, []);
+    await patchDoc(existing.id, { pad: '', dirty: false, stamp: null });
+  }
+  return true;
+}
+
+export const saveCleanCopy = () => saveOperation(cleanCopy);
+
+export async function exportPad(extension: 'txt' | 'md') {
+  const open = session.value;
+  if (!open) return;
+  try {
+    await platform.exportText(`${open.doc.name.replace(/\.pdf$/i, '')}-notes.${extension}`, pad.value);
+  } catch (error) {
+    await alertUser(`Exporting failed. ${message(error)}`);
+  }
+}
+
 export const save = () => saveOperation(saveInPlace);
 export const saveAs = () => saveOperation(saveCopy);
 
 /** Asked before the window closes. */
 export async function mayClose(): Promise<boolean> {
+  await flushPad();
   const open = session.value;
   if (!open?.doc.dirty || open.encrypted) return true;
   const picked = await choose(

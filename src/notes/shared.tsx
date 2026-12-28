@@ -1,13 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import type { Note } from '../pdf-write/types';
-import { COLORS, editNote, panel, removeNote } from '../reader/notes';
-import { confirmAction } from '../ui/dialog';
+import { COLORS, editNote, panel } from '../reader/notes';
+import { rememberedSize } from '../ui/drag-size';
 
-export async function remove(note: Note) {
-  if (note.body && !(await confirmAction('Delete this comment and its text?', 'Delete'))) return;
-  removeNote(note.id);
-  document.querySelector<HTMLElement>('.panel-head button')?.focus();
-}
+const width = rememberedSize('panel-width', 320, 260, 640);
 
 export function ColorSelect({ note }: { note: Note }) {
   return (
@@ -23,14 +19,25 @@ export function ColorSelect({ note }: { note: Note }) {
   );
 }
 
-export function SidePanel({ title, children }: { title: string; children: ComponentChildren }) {
+interface Props {
+  title: string;
+  status?: string;
+  children: ComponentChildren;
+}
+
+export function SidePanel({ title, status, children }: Props) {
+  const name = title.split(' ')[0];
   return (
-    <aside class="panel" aria-label={title}>
-      <div class="panel-head">
-        <h2>{title}</h2>
-        <button aria-label={`Close ${title.split(' ')[0].toLowerCase()} panel`} onClick={() => (panel.value = null)}>×</button>
-      </div>
-      {children}
-    </aside>
+    <>
+      <div class="resize-x" {...width.handle('x', -1, `${name} panel width`)} />
+      <aside class="panel" aria-label={name} style={{ width: `${width.size.value}px` }}>
+        <div class="panel-head">
+          <h2>{title}</h2>
+          {status && <span class="save-state">{status}</span>}
+          <button aria-label={`Close ${name.toLowerCase()} panel`} onClick={() => (panel.value = null)}>×</button>
+        </div>
+        {children}
+      </aside>
+    </>
   );
 }
