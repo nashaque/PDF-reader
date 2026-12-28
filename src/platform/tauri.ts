@@ -11,6 +11,7 @@ export const tauriPlatform: Platform = {
   readFile: async (path) => new Uint8Array(await invoke<ArrayBuffer>('read_file', { path })),
   readRange: async (path, offset, length) =>
     new Uint8Array(await invoke<ArrayBuffer>('read_range', { path, offset, length })),
+  exportText: (defaultName, text) => invoke('export_text', { defaultName, text }),
   writeFile: (path, bytes) =>
     invoke<FileStamp>('write_file', bytes, { headers: { path: encodeURIComponent(path) } }),
   statFile: (path) => invoke('stat_file', { path }),

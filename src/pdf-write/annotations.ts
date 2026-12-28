@@ -9,13 +9,41 @@ import {
   PDFNumber,
   PDFRef,
   PDFString,
+  PDFRawStream,
+  decodePDFRawStream,
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import type { Note, NoteKind, Rect } from './types';
 
 const OWNER = 'pdfr:';
-/** A private catalog entry: other readers ignore it. */
-const PAD = 'PDFR_Pad';
+/** A private catalog entry holding the pad, compressed: other readers ignore it. */
+const PAD = 'FastReaderPad';
+/** More than anyone types; larger entries are not unpacked. */
+const PAD_LIMIT = 4 << 20;
+
+function readPad(doc: PDFDocument) {
+  try {
+    const stream = doc.catalog.lookup(PDFName.of(PAD));
+    if (!(stream instanceof PDFRawStream) || stream.contents.length > PAD_LIMIT) return '';
+    return new TextDecoder().decode(decodePDFRawStream(stream).decode());
+  } catch {
+    return '';
+  }
+}
+
+function writePad(doc: PDFDocument, pad: string) {
+  doc.catalog.delete(PDFName.of(PAD));
+  // Also drops copies another program left behind, so none travels unnoticed.
+  for (const [ref, object] of doc.context.enumerateIndirectObjects()) {
+    if (object instanceof PDFRawStream && object.dict.get(PDFName.of('Type')) === PDFName.of(PAD)) doc.context.delete(ref);
+  }
+  if (!pad) return;
+  const stream = doc.context.flateStream(new TextEncoder().encode(pad), { Type: PAD });
+  doc.catalog.set(PDFName.of(PAD), doc.context.register(stream));
+}
+
+/** A comment on a passage carries the passage along, for other PDF readers. */
+const quoted = (quote: string) => (quote ? `\n\n> “${quote}”` : '');
 const COMMENT_SIZE = 20;
 
 export interface AnnotationReport {
@@ -56,6 +84,13 @@ const bounds = (points: number[]): Rect => {
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
+const stripQuote = (contents: string, quote: string) => {
+  const tail = quoted(quote);
+  if (!tail) return contents;
+  if (contents.endsWith(tail)) return contents.slice(0, -tail.length);
+  return contents === tail.trimStart() ? '' : contents;
+};
+
 /** File contents are untrusted: accept only well-formed data. */
 function parseNote(dict: PDFDict, page: number): Note | null {
   try {
@@ -80,7 +115,7 @@ function parseNote(dict: PDFDict, page: number): Note | null {
       color: /^#[0-9a-f]{6}$/i.test(data.color) ? data.color : '#ffd54a',
       quote: String(data.quote ?? ''),
       // /Contents wins, so edits made in another reader are picked up.
-      body: text(dict, 'Contents') ?? '',
+      body: stripQuote(text(dict, 'Contents') ?? '', kind === 'comment' ? String(data.quote ?? '') : ''),
       createdAt: Number(data.createdAt) || 0,
       updatedAt: Number(data.updatedAt) || 0,
     };
@@ -114,7 +149,7 @@ export async function readAnnotations(bytes: Uint8Array, password?: string): Pro
       }
     }
   });
-  const pad = text(doc.catalog, PAD) ?? '';
+  const pad = readPad(doc);
   return { notes, pad, annotationIds, encrypted: doc.isEncrypted, signed: isSigned(doc) };
 }
 
@@ -178,7 +213,9 @@ function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
   const common = {
     Type: 'Annot',
     NM: PDFString.of(OWNER + note.id),
-    Contents: PDFHexString.fromText(note.body),
+    Contents: PDFHexString.fromText(
+      note.kind === 'comment' && note.quote ? (note.body + quoted(note.quote)).trimStart() : note.body,
+    ),
     PDFR_Data: PDFHexString.fromText(JSON.stringify(data)),
     C: color,
     F: 4, // Print
@@ -224,7 +261,6 @@ export async function writeAnnotations(bytes: Uint8Array, notes: Note[], pad = '
     if (page) addNote(doc, page, note);
     else skipped++;
   }
-  if (pad) doc.catalog.set(PDFName.of(PAD), PDFHexString.fromText(pad));
-  else doc.catalog.delete(PDFName.of(PAD));
+  writePad(doc, pad);
   return { bytes: await doc.save({ updateFieldAppearances: false }), skipped };
 }

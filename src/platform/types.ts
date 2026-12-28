@@ -14,6 +14,8 @@ export interface Platform {
   readFile(path: string): Promise<Uint8Array>;
   /** Part of a file, so a large PDF can be shown before it is read in full. */
   readRange(path: string, offset: number, length: number): Promise<Uint8Array>;
+  /** Asks where to put a text file and writes it. False if cancelled. */
+  exportText(defaultName: string, text: string): Promise<boolean>;
   writeFile(path: string, bytes: Uint8Array): Promise<FileStamp>;
   /** Resolves to null when the file no longer exists. */
   statFile(path: string): Promise<FileStamp | null>;

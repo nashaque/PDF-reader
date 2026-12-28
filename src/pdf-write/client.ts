@@ -15,14 +15,19 @@ function start() {
     if (data.error !== undefined) job?.reject(new Error(data.error));
     else job?.resolve(data.result);
   };
-  w.onerror = () => {
-    for (const job of waiting.values()) job.reject(new Error('The PDF worker stopped unexpectedly.'));
-    waiting.clear();
-    w.terminate();
-    worker = undefined;
-  };
+  w.onerror = () => failAll('The PDF worker stopped unexpectedly.');
   return w;
 }
+
+function failAll(reason: string) {
+  for (const job of waiting.values()) job.reject(new Error(reason));
+  waiting.clear();
+  worker?.terminate();
+  worker = undefined;
+}
+
+/** Gives up on a task that has stalled; the next one starts a fresh worker. */
+export const resetPdfWorker = () => failAll('The PDF took too long to process.');
 
 export function pdfTask<K extends keyof Operations>(
   op: K,

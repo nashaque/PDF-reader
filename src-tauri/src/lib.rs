@@ -90,6 +90,24 @@ fn output_paths(dir: &Path, base: &str, count: usize) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Writes exported notes. The dialog is opened here, so the webview never
+/// chooses where a non-PDF file goes.
+#[tauri::command]
+async fn export_text(app: tauri::AppHandle, default_name: String, text: String) -> Result<bool, String> {
+    let chosen = app
+        .dialog()
+        .file()
+        .add_filter("Text", &["txt", "md"])
+        .set_file_name(&default_name)
+        .blocking_save_file()
+        .and_then(|p| p.into_path().ok());
+    let Some(path) = chosen else { return Ok(false) };
+    let is_text = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt") || e.eq_ignore_ascii_case("md"));
+    let path = if is_text { path } else { path.with_extension("txt") };
+    files::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 #[tauri::command]
 async fn read_file(path: String, access: State<'_, Access>) -> Result<Response, String> {
     let path = access.check(&path)?;
@@ -182,6 +200,7 @@ pub fn run() {
             pick_outputs,
             read_file,
             read_range,
+            export_text,
             write_file,
             stat_file,
             take_pending_files,

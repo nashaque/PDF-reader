@@ -58,6 +58,10 @@ export const memoryPlatform: Platform = {
   async readRange(path, offset, length) {
     return (await this.readFile(path)).slice(offset, offset + length);
   },
+  async exportText(name, text) {
+    await put(`/saved/${name}`, new TextEncoder().encode(text));
+    return true;
+  },
   writeFile: put,
   async statFile(path) {
     const hit = await match(path);
