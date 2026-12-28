@@ -162,6 +162,8 @@ test('saved annotations are read back from the file and hidden from the page can
     data.items.add(new File([bytes], 'sample.pdf', { type: 'application/pdf' }));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
   });
+  // Pages show first; the file's notes follow, which is slower on a busy machine.
+  await expect(page.getByRole('button', { name: 'Highlight', exact: true })).toBeEnabled({ timeout: 20_000 });
   await expect(page.locator('.pdfr-layer .mark')).toHaveCount(1);
   // The highlight comes from the overlay only, so the canvas stays white.
   await expect.poll(() => canvasColorAfter(page, 2)).toEqual([255, 255, 255, 255]);
