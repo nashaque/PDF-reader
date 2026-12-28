@@ -81,3 +81,14 @@ Measured on the production web build in headless Chromium on the development con
 - **Printing.** `window.print()` does nothing in WebKitGTK, which only the desktop test revealed. Printing now calls the webview's own print function from Rust.
 - **Packaging.** GitHub Actions builds a Windows setup program (about 4 MB), a `.deb` and an AppImage. The AppImage is much larger (tens of MB) because it carries its own WebKitGTK; prefer the `.deb` where possible. No installer is code-signed.
 - **Results.** All suites pass and both platforms build. Windows has not been run; `TEST_REPORT.md` lists what else is untested.
+
+## 2026-12-28 19:40 UTC: Fast Reader, notes pad and speed
+
+- **Notes and comments** are now separate. Each PDF has one writing pad; quoting adds a highlight and writes the passage into the pad. Deleting either leaves the other.
+- **Pad in the file.** You chose to keep it inside the PDF. It is a compressed private catalog entry (`FastReaderPad`), which other readers ignore. Because anyone holding the file can extract it, there is a "copy without notes pad" action.
+- **Migration** converts old quote notes, and highlights with typed text, into pad text plus plain highlights. It needs no version marker: a converted note no longer matches. The app's stored copy converts on open; the file changes only on Save.
+- **Pages before notes.** The viewer reads the file in pieces and shows page 1 before the whole file has been read. Editing waits for the notes. If they cannot be read, the file stays read-only, because saving without them could erase what is in it.
+- **Name.** The app is Fast Reader. The identifier and database name are unchanged so that existing data is found.
+- **Review.** A review agent found eight problems, the worst being that a page image over 16 MiB never loaded, and that a replaced file could have newer notes overwritten by older ones. All eight are fixed; the fixes were not reviewed again.
+- **Speed, measured.** On a generated 200-page, 184 MB scan under a virtual display: first page 8.5 s to 4.7 s, editing ready later (8.5 s to 10.3 s). Dragging a selection did not improve in the middle case (median frame 49 ms before, 59 ms after), though the slow frames did (95th percentile 154 ms to 80 ms). The targets of 50 ms to draw a highlight and 16.7 ms per frame were **not met** here (198 ms and 59 ms).
+

@@ -178,6 +178,24 @@ try {
     await press('Close notes panel');
   });
 
+  await step('full screen hides the top bar, then brings it back', async () => {
+    const bottom = () => js(`return document.querySelector('.reader > .toolbar').getBoundingClientRect().bottom`);
+    await press('Full screen');
+    await until('bar out of view', async () => (await bottom()) <= 0);
+    await screenshot('fullscreen');
+    // The real pointer, moved to the top edge as a person would.
+    xdo('mousemove', '700', '400');
+    let y = 2;
+    await until('bar back', async () => {
+      xdo('mousemove', '700', String((y = 5 - y)));
+      await sleep(400);
+      return (await bottom()) > 0;
+    });
+    await screenshot('fullscreen-bar');
+    await press('Exit full screen');
+    await until('normal again', () => js(`return !document.querySelector('.reader.is-fullscreen')`));
+  });
+
   await step('library data stays under the identifier used before the rename', async () => {
     const data = join(home, 'data', 'io.github.nashaque.pdfreader');
     if (!existsSync(data)) throw new Error(`nothing at ${data}`);

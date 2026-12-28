@@ -28,8 +28,10 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 
 - **Reader view:** continuous or single page, zoom, find, full screen.
 - **Book view:** two-page spreads with the cover alone; one page at a time in narrow windows. View mode, zoom and last page are remembered per document.
-- **Highlights and notes:** four colors, quotes captured from selected text, comments pinned to a spot, and a side panel listing them.
-- **Save** writes highlights and comments into the PDF as standard annotations, so other readers show them. **Save as** writes a copy. Unsaved work is kept in the app.
+- **Highlights:** four colors. Click a color once to use it as a highlighter until you click it again or press Esc.
+- **Notes:** one writing pad per PDF. Select text and press Q to quote it with its page number. Jump to a cited page, export the pad as `.txt` or `.md`, or save a copy of the PDF without it.
+- **Comments:** kept apart from notes, pinned to a spot or to selected text.
+- **Save** writes highlights and comments into the PDF as standard annotations, so other readers show them, and stores the pad inside the file. **Save as** writes a copy. Unsaved work is kept in the app.
 - **Library:** add files or folders, nested categories, drag documents onto them, search names and notes, filter and sort.
 - **Tools:** merge, split or extract pages, reorder, rotate and delete pages, and place a drawn or typed signature.
 
@@ -40,9 +42,22 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 | Ctrl+S, Ctrl+Shift+S | Save, Save as |
 | Ctrl+P, Ctrl+F | Print, Find |
 | Ctrl +, Ctrl −, Ctrl 0 | Zoom in, out, reset |
-| H, Q | Highlight selection, quote it into a note |
+| H, Q | Highlight selection, quote it into the notes pad |
+| Ctrl+click on `(p. N)` in the pad | Go to that page |
+| Ctrl+Enter, Esc in a comment | Finish, or cancel |
 | Arrows, Page Up/Down | Scroll, then turn the page at the edge (book and single page) |
-| F11, Esc | Full screen, leave |
+| F11 | Full screen. Move the pointer to the top edge to get the toolbar |
+| Esc | Steps back once: pop-up, highlighter, find, toolbar or panel focus, full screen |
+
+## The notes pad and your privacy
+
+- The pad is stored **inside the PDF** when you save. Other readers do not show it, but **anyone you send the file to can extract it**. Use **Save copy without notes pad** before sharing. That copy keeps highlights and comments, including the text of the passages they mark.
+- Other PDF editors, and "print to PDF", may silently drop the pad when they rewrite a file. Export it if it matters.
+- Notes made with version 0.1 before this change move into the pad when the file is opened: quotes, and anything typed on a highlight. Comments stay comments. The file itself changes only when you save.
+
+## Upgrading from "PDF Reader"
+
+The Linux package replaces the old one, and your library and notes carry over. On Windows, uninstall the old "PDF Reader" yourself.
 
 ## Known limitations
 
@@ -54,7 +69,8 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 - The library records where files are. If you move one, use **Locate…**.
 - Printing renders pages as images at 150 dpi.
 - Selecting text needs a mouse or touch; there is no caret browsing.
-- Very large files take longer to show their notes, because the whole file is parsed to find them.
+- Large files show their pages before their notes; highlighting, comments and Save wait until the notes are read. Some PDFs list their pages in a way that makes the whole file be read before the first page.
+- A PDF that can be displayed but whose notes cannot be read is left read-only.
 - Links to websites inside PDFs are disabled.
 - No macOS, tablet or phone build.
 
