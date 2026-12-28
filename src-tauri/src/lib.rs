@@ -137,7 +137,7 @@ pub fn run() {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
                 if !granted.is_empty() {
-                    let _ = window.emit("files-dropped", granted);
+                    let _ = window.emit("open-files", granted);
                 }
             }
         }))

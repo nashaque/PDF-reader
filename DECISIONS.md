@@ -50,3 +50,14 @@ A separate review agent reported nine issues; all were fixed. The serious ones: 
 - **Signing is visual only.** A drawn or typed signature becomes an image in the page content. It is not a certificate signature, and the screen says so. Placement is computed per page rotation and tested at 0, 90, 180 and 270 degrees.
 - **Merge, split and reorganize copy pages into a new document**, which drops bookmarks and interactive form structure. Preserving them was judged out of scope.
 - **Verification** of tool output uses pdf.js (a different parser from the one that wrote it) and `qpdf --check`.
+
+## 2026-12-28: Review of milestones 3 and 4
+
+Two review agents found several data-loss paths, all fixed:
+
+- Opening another file while a save waited on a dialog could write the second document over the first. Opening, closing and saving now run strictly one at a time, on the document that was open when the save was requested.
+- Copies of a PDF carry the same note identifiers, so one copy could take the other's notes. Notes are now keyed by document and identifier together.
+- Save no longer deletes app annotations it cannot read back, and it reports notes whose page no longer exists instead of dropping them.
+- Different content at a known path, "Locate" pointing at another file, and "Remove" on a document with notes now ask first.
+- Encrypted files, including those that open without a password, are now recognised as such; printing uses the same decoders and fonts as the viewer.
+- Accessibility: keyboard focus survives overlay redraws, categories can be moved without a mouse and are nested lists, and menus close with Escape.

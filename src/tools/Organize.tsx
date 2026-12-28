@@ -1,5 +1,5 @@
 import { useSignal } from '@preact/signals';
-import { dragging, startDrag } from '../library/drag';
+import { DragLabel, dragging, startDrag } from '../library/drag';
 import { pdfTask } from '../pdf-write/client';
 import type { PagePlan } from '../pdf-write/ops';
 import { baseName } from '../platform';
@@ -69,11 +69,7 @@ export function Organize() {
           </div>
         </>
       )}
-      {drag && (
-        <div class="drag-label" style={{ left: `${drag.x + 12}px`, top: `${drag.y + 12}px` }}>
-          {drag.label}
-        </div>
-      )}
+      <DragLabel />
     </>
   );
 }

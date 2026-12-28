@@ -4,7 +4,7 @@ import { parsePages } from '../pdf-write/ranges';
 import { platform } from '../platform';
 import { alertUser, promptText } from '../ui/dialog';
 import { notes } from './notes';
-import { pdfjsLib } from './pdfjs';
+import { documentOptions, pdfjsLib } from './pdfjs';
 import { session } from './session';
 
 const DPI = 150;
@@ -27,9 +27,11 @@ export async function printDocument() {
     cleanUp();
     let pdf = open.pdf;
     if (!open.encrypted) {
-      const bytes = await pdfTask('writeAnnotations', await platform.readFile(open.doc.path), notes.value);
-      loadingTask = pdfjsLib.getDocument({ data: bytes });
+      const { bytes } = await pdfTask('writeAnnotations', await platform.readFile(open.doc.path), notes.value);
+      loadingTask = pdfjsLib.getDocument(documentOptions(bytes));
       pdf = await loadingTask.promise;
+    } else if (notes.value.length) {
+      await alertUser('Notes on password-protected PDFs cannot be printed. The pages will print without them.');
     }
     for (const number of pages) {
       const page = await pdf.getPage(number);

@@ -17,6 +17,8 @@ export interface Platform {
   statFile(path: string): Promise<FileStamp | null>;
   /** PDFs the app was launched with. */
   takePendingFiles(): Promise<string[]>;
+  /** A later launch of the app asked to open these. */
+  onOpenFiles(handler: (paths: string[]) => void): void;
   onFilesDropped(handler: (paths: string[]) => void): void;
   /** `mayClose` resolving to false keeps the window open. */
   onCloseRequested(mayClose: () => Promise<boolean>): void;

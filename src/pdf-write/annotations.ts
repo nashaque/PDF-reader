@@ -24,6 +24,7 @@ export interface AnnotationReport {
   signed: boolean;
 }
 
+// Encrypted files are only ever read, which needs the (possibly empty) password.
 export async function loadDocument(bytes: Uint8Array, password?: string) {
   return PDFDocument.load(bytes, { updateMetadata: false, ...(password === undefined ? {} : { password }) });
 }
@@ -101,6 +102,8 @@ export async function readAnnotations(bytes: Uint8Array, password?: string): Pro
       if (!(dict instanceof PDFDict) || !isOwn(dict)) continue;
       const note = parseNote(dict, index + 1);
       if (!note) continue;
+      // Another program may duplicate an annotation along with its name.
+      if (notes.some((n) => n.id === note.id)) note.id = crypto.randomUUID();
       notes.push(note);
       if (ref instanceof PDFRef) {
         annotationIds.push(`${ref.objectNumber}R${ref.generationNumber || ''}`);
@@ -110,13 +113,17 @@ export async function readAnnotations(bytes: Uint8Array, password?: string): Pro
   return { notes, annotationIds, encrypted: doc.isEncrypted, signed: isSigned(doc) };
 }
 
+/**
+ * Removes the annotations this app can read back. One carrying our name but
+ * unreadable data was altered elsewhere, so it is left in place.
+ */
 function removeOwn(doc: PDFDocument, page: PDFPage) {
   const annots = page.node.Annots();
   if (!annots) return;
   const own = new Set(
     annots.asArray().filter((ref) => {
       const dict = doc.context.lookup(ref);
-      return dict instanceof PDFDict && isOwn(dict);
+      return dict instanceof PDFDict && isOwn(dict) && parseNote(dict, 1) !== null;
     }),
   );
   if (!own.size) return;
@@ -201,14 +208,16 @@ function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
 }
 
 /** Returns a copy of the PDF whose app annotations are exactly `notes`. */
-export async function writeAnnotations(bytes: Uint8Array, notes: Note[]): Promise<Uint8Array> {
+export async function writeAnnotations(bytes: Uint8Array, notes: Note[]) {
   const doc = await loadDocument(bytes);
   if (doc.isEncrypted) throw new Error('Writing into a password-protected PDF is not supported.');
   const pages = doc.getPages();
   for (const page of pages) removeOwn(doc, page);
+  let skipped = 0;
   for (const note of notes) {
     const page = pages[note.page - 1];
     if (page) addNote(doc, page, note);
+    else skipped++;
   }
-  return doc.save({ updateFieldAppearances: false });
+  return { bytes: await doc.save({ updateFieldAppearances: false }), skipped };
 }

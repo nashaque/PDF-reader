@@ -15,10 +15,9 @@ const asset = (dir: string) => new URL(`pdfjs/${dir}/`, document.baseURI).href;
 
 export class CancelledError extends Error {}
 
-export async function loadPdf(data: Uint8Array) {
-  let cancelled = false;
-  let password: string | undefined;
-  const task = pdfjsLib.getDocument({
+/** Shared by every place that parses a PDF, so none misses a decoder or font. */
+export function documentOptions(data: Uint8Array) {
+  return {
     // pdf.js transfers the buffer to its worker, so hand it a copy.
     data: data.slice(),
     cMapUrl: asset('cmaps'),
@@ -26,7 +25,21 @@ export async function loadPdf(data: Uint8Array) {
     standardFontDataUrl: asset('standard_fonts'),
     wasmUrl: asset('wasm'),
     iccUrl: asset('iccs'),
-  });
+  };
+}
+
+export const fingerprintOf = (pdf: pdfjsLib.PDFDocumentProxy) => pdf.fingerprints[0] ?? '';
+
+/** Also true for files that open without a password but restrict editing. */
+export async function isEncrypted(pdf: pdfjsLib.PDFDocumentProxy) {
+  const { info } = await pdf.getMetadata();
+  return !!(info as { EncryptFilterName?: string }).EncryptFilterName;
+}
+
+export async function loadPdf(data: Uint8Array) {
+  let cancelled = false;
+  let password: string | undefined;
+  const task = pdfjsLib.getDocument(documentOptions(data));
   task.onPassword = async (update: (p: string) => void, reason: number) => {
     const message = reason === 2 ? 'Incorrect password. Try again:' : 'This PDF is protected. Enter its password:';
     const entered = await promptText(message, '', 'password');

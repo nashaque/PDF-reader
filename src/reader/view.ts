@@ -205,8 +205,15 @@ export class PdfView {
   }
 
   setNotes(notes: Note[], active: string | null) {
-    // Redraw only the pages whose notes may have changed.
-    const touched = new Set([...this.notes, ...notes].map((n) => n.page));
+    // Redraw only the pages whose notes changed. Note objects are immutable.
+    const before = new Set(this.notes);
+    const after = new Set(notes);
+    const touched = new Set(
+      [...this.notes.filter((n) => !after.has(n)), ...notes.filter((n) => !before.has(n))].map((n) => n.page),
+    );
+    if (active !== this.activeNote) {
+      for (const n of notes) if (n.id === active || n.id === this.activeNote) touched.add(n.page);
+    }
     this.notes = notes;
     this.activeNote = active;
     for (const page of touched) this.draw(this.pageView(page));

@@ -102,6 +102,31 @@ test('deleting a note removes it from the page', async ({ page }) => {
   await expect(page.locator('.pdfr-layer .pin')).toHaveCount(0);
 });
 
+test('a copy of an annotated file does not take the original notes', async ({ page }) => {
+  await openFile(page, 'sample');
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Comment on this page' }).click();
+  await page.getByLabel('Note for comment on page 1').fill('original');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Unsaved changes')).not.toBeAttached();
+  await page.getByLabel('Note for comment on page 1').fill('original, edited');
+
+  await page.evaluate(async () => {
+    const cache = await caches.open('pdfr-files');
+    const bytes = await (await cache.match('/__files__/%2Ffiles%2Fsample.pdf'))!.arrayBuffer();
+    const data = new DataTransfer();
+    data.items.add(new File([bytes], 'copy.pdf', { type: 'application/pdf' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
+  });
+  await expect(page.getByTitle('/files/copy.pdf')).toBeVisible();
+  await expect(page.getByLabel('Note for comment on page 1')).toHaveValue('original');
+
+  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Open sample.pdf' }).click();
+  await page.getByRole('button', { name: 'Notes', exact: true }).and(page.locator('[aria-pressed="false"]')).click({ timeout: 1000 }).catch(() => {});
+  await expect(page.getByLabel('Note for comment on page 1')).toHaveValue('original, edited');
+});
+
 test('printing renders the chosen pages', async ({ page }) => {
   await openFile(page, 'sample');
   await page.evaluate(() => {

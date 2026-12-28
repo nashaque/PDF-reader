@@ -42,3 +42,14 @@ export function startDrag(event: PointerEvent, label: string, drop: (target: str
   window.addEventListener('pointercancel', stop, { signal: abort });
   window.addEventListener('keydown', (e) => e.key === 'Escape' && stop(), { signal: abort });
 }
+
+/** Follows the pointer. A separate component so only it redraws while dragging. */
+export function DragLabel() {
+  const drag = dragging.value;
+  if (!drag) return null;
+  return (
+    <div class="drag-label" style={{ left: `${drag.x + 12}px`, top: `${drag.y + 12}px` }}>
+      {drag.label}
+    </div>
+  );
+}

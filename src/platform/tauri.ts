@@ -13,6 +13,7 @@ export const tauriPlatform: Platform = {
     invoke<FileStamp>('write_file', bytes, { headers: { path: encodeURIComponent(path) } }),
   statFile: (path) => invoke('stat_file', { path }),
   takePendingFiles: () => invoke('take_pending_files'),
+  onOpenFiles: (handler) => void listen<string[]>('open-files', (e) => handler(e.payload)),
   onFilesDropped: (handler) => void listen<string[]>('files-dropped', (e) => handler(e.payload)),
   onCloseRequested: (mayClose) =>
     void getCurrentWindow().onCloseRequested(async (event) => {

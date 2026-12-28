@@ -14,7 +14,9 @@ export interface PageViewLike {
 }
 
 export function drawNotes(pageView: PageViewLike, notes: Note[], active: string | null, onSelect: (id: string) => void) {
-  pageView.div.querySelector(':scope > .pdfr-layer')?.remove();
+  const old = pageView.div.querySelector(':scope > .pdfr-layer');
+  const focused = old?.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.note : undefined;
+  old?.remove();
   const mine = notes.filter((n) => n.page === pageView.id);
   if (!mine.length) return;
   const { viewport } = pageView;
@@ -46,4 +48,5 @@ export function drawNotes(pageView: PageViewLike, notes: Note[], active: string 
     }
   }
   pageView.div.append(layer);
+  if (focused) layer.querySelector<HTMLElement>(`[data-note="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
 }

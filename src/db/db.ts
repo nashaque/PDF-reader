@@ -34,7 +34,7 @@ export type StoredNote = Note & { docId: string };
 
 interface Schema extends DBSchema {
   docs: { key: string; value: DocRecord; indexes: { path: string; fingerprint: string } };
-  notes: { key: string; value: StoredNote; indexes: { docId: string } };
+  notes: { key: [string, string]; value: StoredNote; indexes: { docId: string } };
   categories: { key: string; value: Category };
 }
 
@@ -46,7 +46,8 @@ function db() {
       const docs = database.createObjectStore('docs', { keyPath: 'id' });
       docs.createIndex('path', 'path', { unique: true });
       docs.createIndex('fingerprint', 'fingerprint');
-      database.createObjectStore('notes', { keyPath: 'id' }).createIndex('docId', 'docId');
+      // Keyed per document: copies of a PDF carry the same note ids.
+      database.createObjectStore('notes', { keyPath: ['docId', 'id'] }).createIndex('docId', 'docId');
       database.createObjectStore('categories', { keyPath: 'id' });
     },
   }));
@@ -82,6 +83,19 @@ export async function patchDoc(id: string, patch: Partial<DocRecord>) {
   await tx.done;
 }
 
+/** Adds or removes one tag in a single transaction. */
+export async function setDocCategory(docId: string, categoryId: string, on: boolean) {
+  const tx = (await db()).transaction('docs', 'readwrite');
+  const doc = await tx.store.get(docId);
+  if (doc) {
+    const ids = new Set(doc.categoryIds);
+    if (on) ids.add(categoryId);
+    else ids.delete(categoryId);
+    await tx.store.put({ ...doc, categoryIds: [...ids] });
+  }
+  await tx.done;
+}
+
 /** Removes a document from the library. The PDF file itself is not touched. */
 export async function removeDoc(id: string) {
   const tx = (await db()).transaction(['docs', 'notes'], 'readwrite');
@@ -94,7 +108,7 @@ export async function removeDoc(id: string) {
 export const notesFor = async (docId: string) => (await db()).getAllFromIndex('notes', 'docId', docId);
 export const allNotes = async () => (await db()).getAll('notes');
 export const putNote = async (note: StoredNote) => void (await (await db()).put('notes', note));
-export const deleteNote = async (id: string) => (await db()).delete('notes', id);
+export const deleteNote = async (docId: string, id: string) => (await db()).delete('notes', [docId, id]);
 
 export async function replaceNotes(docId: string, next: Note[]) {
   const tx = (await db()).transaction('notes', 'readwrite');

@@ -77,7 +77,7 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .modal { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); max-width: min(440px, 92vw); padding: 16px; }
 .modal::backdrop { background: rgb(0 0 0 / 0.45); }
 .modal input { width: 100%; margin-bottom: 8px; }
-.modal-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 #print-root { display: none; }
 
@@ -123,8 +123,9 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .library { flex: 1; min-height: 0; display: flex; }
 .categories { width: 240px; flex: none; overflow: auto; padding: 8px; background: var(--surface); border-right: 1px solid var(--border); }
 .categories ul { list-style: none; margin: 0 0 8px; padding: 0; }
-.categories li { display: flex; align-items: center; border-radius: 6px; user-select: none; }
-.categories li.drop { outline: 2px dashed var(--accent); }
+.categories ul ul { padding-left: 14px; margin: 0; }
+.category-row { display: flex; align-items: center; border-radius: 6px; user-select: none; }
+.category-row.drop { outline: 2px dashed var(--accent); }
 .category-name { flex: 1; min-width: 0; text-align: left; border-color: transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .category-actions { display: inline-flex; }
 .category-actions button { border-color: transparent; padding: 2px 6px; }

@@ -61,6 +61,7 @@ export const memoryPlatform: Platform = {
     return hit ? (JSON.parse(hit.headers.get('x-stamp')!) as FileStamp) : null;
   },
   takePendingFiles: async () => [],
+  onOpenFiles() {},
   onFilesDropped(handler) {
     window.addEventListener('dragover', (e) => e.preventDefault());
     window.addEventListener('drop', async (e) => {

@@ -60,6 +60,6 @@ export function editNote(id: string, change: Partial<Pick<Note, 'body' | 'color'
 
 export function removeNote(id: string) {
   notes.value = notes.value.filter((n) => n.id !== id);
-  void deleteNote(id);
+  void deleteNote(session.value!.doc.id, id);
   changed();
 }

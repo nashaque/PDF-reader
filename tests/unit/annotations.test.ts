@@ -29,7 +29,7 @@ describe('annotations', () => {
   ];
 
   it('round-trips every field through the PDF', async () => {
-    const report = await readAnnotations(await writeAnnotations(sample(), notes));
+    const report = await readAnnotations((await writeAnnotations(sample(), notes)).bytes);
     expect(report.notes).toEqual(notes);
     expect(report.annotationIds).toHaveLength(3);
     expect(report.encrypted).toBe(false);
@@ -37,10 +37,10 @@ describe('annotations', () => {
   });
 
   it('replaces earlier app annotations instead of adding to them', async () => {
-    const once = await writeAnnotations(sample(), notes);
-    const twice = await writeAnnotations(once, notes.slice(0, 1));
+    const { bytes: once } = await writeAnnotations(sample(), notes);
+    const { bytes: twice } = await writeAnnotations(once, notes.slice(0, 1));
     expect((await readAnnotations(twice)).notes).toEqual(notes.slice(0, 1));
-    const cleared = await writeAnnotations(twice, []);
+    const { bytes: cleared } = await writeAnnotations(twice, []);
     expect((await readAnnotations(cleared)).notes).toEqual([]);
   });
 
@@ -52,10 +52,32 @@ describe('annotations', () => {
         doc.context.obj({ Type: 'Annot', Subtype: 'Text', Rect: [1, 1, 20, 20], Contents: PDFString.of('theirs') }),
       ),
     );
-    const out = await writeAnnotations(await writeAnnotations(await doc.save(), notes), []);
+    const { bytes: out } = await writeAnnotations((await writeAnnotations(await doc.save(), notes)).bytes, []);
     const annots = (await PDFDocument.load(out)).getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
     expect(annots.size()).toBe(1);
     expect(annots.lookup(0, PDFDict).lookup(PDFName.of('Contents'), PDFString).decodeText()).toBe('theirs');
+  });
+});
+
+describe('annotation safety', () => {
+  it('keeps an app annotation whose data another program removed', async () => {
+    const { bytes } = await writeAnnotations(sample(), [note({})]);
+    const doc = await PDFDocument.load(bytes);
+    const annots = doc.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
+    annots.lookup(0, PDFDict).delete(PDFName.of('PDFR_Data'));
+    const { bytes: out } = await writeAnnotations(await doc.save(), []);
+    expect((await PDFDocument.load(out)).getPage(0).node.lookup(PDFName.of('Annots'), PDFArray).size()).toBe(1);
+  });
+
+  it('reports notes that have no page to go on', async () => {
+    const result = await writeAnnotations(sample(), [note({ page: 99 })]);
+    expect(result.skipped).toBe(1);
+  });
+
+  it('gives duplicated annotations distinct ids', async () => {
+    const { bytes } = await writeAnnotations(sample(), [note({}), note({ page: 2 })]);
+    const ids = (await readAnnotations(bytes)).notes.map((n) => n.id);
+    expect(new Set(ids).size).toBe(2);
   });
 });
 

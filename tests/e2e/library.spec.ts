@@ -74,3 +74,21 @@ test('deleting a category keeps the documents', async ({ page }) => {
   await expect(category(page, 'Temp')).toHaveCount(0);
   await expect(rows(page)).toHaveText(['sample.pdf']);
 });
+
+test('moves a category from the keyboard and confirms removing noted documents', async ({ page }) => {
+  await add(page, 'sample');
+  await newCategory(page, 'Alpha');
+  await newCategory(page, 'Beta');
+  await page.getByRole('button', { name: 'Move Beta' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Alpha' }).click();
+  await expect(page.locator('.categories ul ul').getByRole('button', { name: 'Beta', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open sample.pdf' }).click();
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Comment on this page' }).click();
+  await page.getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Remove sample.pdf from library' }).click();
+  await expect(page.getByRole('dialog')).toContainText('permanently lost');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(rows(page)).toHaveCount(1);
+});

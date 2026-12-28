@@ -10,6 +10,7 @@ platform.onCloseRequested(async () => {
   const { mayClose } = await import('./reader/save');
   return mayClose();
 });
+platform.onOpenFiles((paths) => void openInReader(paths[0]));
 platform.onFilesDropped(async (paths) => {
   // On the library page a drop adds documents; elsewhere it opens one.
   if (route.value === 'library') {

@@ -1,19 +1,26 @@
 import type { Note } from '../pdf-write/types';
 import { activeNote, COLORS, editNote, notes, panelOpen, removeNote } from '../reader/notes';
 import { useEffect, useRef } from 'preact/hooks';
+import { confirmAction } from '../ui/dialog';
 
 const KIND = { highlight: 'Highlight', comment: 'Comment', quote: 'Quote' } as const;
 
 /** Reading order: by page, then from the top of the page. */
 export const inReadingOrder = (a: Note, b: Note) => a.page - b.page || b.rects[0][3] - a.rects[0][3];
 
+async function remove(note: Note) {
+  if (note.body && !(await confirmAction('Delete this note and its text?', 'Delete'))) return;
+  removeNote(note.id);
+  document.querySelector<HTMLElement>('.panel-head button')?.focus();
+}
+
 function NoteItem({ note, active, onReveal }: { note: Note; active: boolean; onReveal: (n: Note) => void }) {
   const ref = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (!active) return;
     ref.current?.scrollIntoView({ block: 'nearest' });
-    const field = ref.current?.querySelector('textarea');
-    if (note.kind === 'comment' && !note.body) field?.focus();
+    // Activating a comment on the page moves the keyboard to its text.
+    if (note.kind === 'comment') ref.current?.querySelector('textarea')?.focus({ preventScroll: true });
   }, [active]);
 
   return (
@@ -31,7 +38,7 @@ function NoteItem({ note, active, onReveal }: { note: Note; active: boolean; onR
             <option value={value}>{name}</option>
           ))}
         </select>
-        <button aria-label={`Delete ${KIND[note.kind].toLowerCase()} on page ${note.page}`} onClick={() => removeNote(note.id)}>
+        <button aria-label={`Delete ${KIND[note.kind].toLowerCase()} on page ${note.page}`} onClick={() => void remove(note)}>
           Delete
         </button>
       </div>

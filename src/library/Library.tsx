@@ -3,9 +3,9 @@ import { useEffect } from 'preact/hooks';
 import { openInReader } from '../app';
 import { platform } from '../platform';
 import { CategoryTree } from './CategoryTree';
-import { dragging, startDrag } from './drag';
+import { DragLabel, startDrag } from './drag';
 import { filterEntries, tree, type Entry, type Selection, type Show, type Sort } from './filter';
-import { addFiles, categories, entries, forget, refresh, relocate, status, tag } from './store';
+import { addFiles, categories, entries, forget, load, relocate, status, tag } from './store';
 
 /** Rows shown at once; "Show more" reveals the rest. */
 const PAGE = 100;
@@ -89,8 +89,21 @@ export default function Library() {
   const limit = useSignal(PAGE);
 
   useEffect(() => {
-    void refresh();
     status.value = '';
+    void load();
+    // Category menus close like other menus: Escape, or a click elsewhere.
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Escape') return;
+      for (const menu of document.querySelectorAll<HTMLDetailsElement>('.doc details[open]')) {
+        if (e instanceof KeyboardEvent || !menu.contains(e.target as Node)) menu.open = false;
+      }
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', close);
+    };
   }, []);
 
   // A deleted category cannot stay selected.
@@ -105,7 +118,6 @@ export default function Library() {
     show: show.value,
     sort: sort.value,
   });
-  const drag = dragging.value;
 
   return (
     <div class="library">
@@ -149,11 +161,7 @@ export default function Library() {
         )}
         {found.length > limit.value && <button onClick={() => (limit.value += PAGE)}>Show more</button>}
       </section>
-      {drag && (
-        <div class="drag-label" style={{ left: `${drag.x + 12}px`, top: `${drag.y + 12}px` }}>
-          {drag.label}
-        </div>
-      )}
+      <DragLabel />
     </div>
   );
 }
