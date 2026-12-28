@@ -1,4 +1,4 @@
-# PDF Reader
+# Fast Reader
 
 A lightweight desktop PDF reader for Windows and Linux with highlights, notes, a document library and basic document tools. Built with Tauri, pdf.js and pdf-lib. Everything stays on your computer.
 

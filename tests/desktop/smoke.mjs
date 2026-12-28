@@ -7,7 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const app = resolve('src-tauri/target/release/pdf-reader');
+const app = resolve('src-tauri/target/release/fast-reader');
 const home = mkdtempSync(join(tmpdir(), 'pdfr-desktop-'));
 const docs = join(home, 'docs');
 mkdirSync(docs);

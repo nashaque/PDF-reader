@@ -43,6 +43,7 @@ interface Schema extends DBSchema {
 let pending: Promise<IDBPDatabase<Schema>> | undefined;
 
 function db() {
+  // The name predates "Fast Reader"; changing it would orphan existing libraries.
   return (pending ??= openDB<Schema>('pdf-reader', 1, {
     upgrade(database) {
       const docs = database.createObjectStore('docs', { keyPath: 'id' });

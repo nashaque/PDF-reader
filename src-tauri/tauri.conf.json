@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PDF Reader",
+  "productName": "Fast Reader",
   "version": "0.1.0",
   "identifier": "io.github.nashaque.pdfreader",
   "build": {
@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "PDF Reader", "width": 1200, "height": 820, "minWidth": 360, "minHeight": 480 }
+      { "label": "main", "title": "Fast Reader", "width": 1200, "height": 820, "minWidth": 360, "minHeight": 480 }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost blob: data:; object-src 'none'; frame-src 'none'"
@@ -21,6 +21,9 @@
     "active": true,
     "targets": ["nsis", "deb", "appimage"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "linux": {
+      "deb": { "replaces": ["pdf-reader"], "conflicts": ["pdf-reader"] }
+    },
     "fileAssociations": [{ "ext": ["pdf"], "mimeType": "application/pdf", "description": "PDF document", "role": "Editor" }]
   }
 }

@@ -1,5 +1,5 @@
 {
-  "name": "pdf-reader",
+  "name": "fast-reader",
   "version": "0.1.0",
   "description": "Lightweight desktop PDF reader with annotation and organization",
   "scripts": {
