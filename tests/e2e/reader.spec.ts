@@ -57,7 +57,7 @@ test('view mode is remembered per document', async ({ page }) => {
   await openFile(page, 'sample');
   await page.getByRole('button', { name: 'Book' }).click();
   await openFile(page, 'second');
-  await expect(page.getByRole('button', { name: 'Reader', exact: true }).last()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Single', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await openFile(page, 'sample');
   await expect(page.getByRole('button', { name: 'Book' })).toHaveAttribute('aria-pressed', 'true');

@@ -1,6 +1,7 @@
 import 'pdfjs-dist/legacy/web/pdf_viewer.css';
 import { effect, signal, useSignal } from '@preact/signals';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { MoreMenu } from '../ui/menu';
 import { showToast } from '../ui/toast';
 import { fullscreen, openInReader, setFullscreen } from '../app';
 import { CommentsPanel } from '../notes/CommentsPanel';
@@ -36,8 +37,8 @@ function setHighlighter(on: boolean) {
   tool.value = on ? 'highlight' : 'none';
   localStorage.setItem('highlighter', on ? 'on' : 'off');
 }
-/** Where to show the actions for the selected text. */
-const selectionMenu = signal<{ x: number; y: number } | null>(null);
+/** The end of the selected text, which its actions are placed beside. */
+const selectionMenu = signal<{ x: number; above: number; below: number } | null>(null);
 
 async function openFromDialog() {
   const [path] = await platform.pickPdfs(false);
@@ -94,11 +95,29 @@ function Swatches({ onPick, pressed, disabled }: SwatchProps) {
   );
 }
 
+/** The usual signs: folder, page, open book, marker, floppy disk and so on. */
 const ICONS = {
-  // A page being written on, and a speech bubble.
+  open: 'M3 6h6l2 2h10v11H3z',
+  previous: 'M14 6l-6 6 6 6',
+  next: 'M10 6l6 6-6 6',
+  zoomOut: 'M5 12h14',
+  zoomIn: 'M5 12h14M12 5v14',
+  single: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
+  book: 'M12 6c-2-1.5-5-2-9-1.5v14c4-.5 7 0 9 1.500 2-1.500 5-2 9-1.500v-14c-4-.5-7 0-9 1.500zM12 6v14',
+  highlight: 'M9 11l5-7 6 4-5 7zM9 11l-2 5 3 2 5-3M7 16l-3 3h5l1-1M4 22h16',
+  save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-6h10v6',
   notes: 'M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5',
   comments: 'M4 5h16v11H11l-5 4v-4H4z',
+  find: 'M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14M16 16l5 5',
+  full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  windowed: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
 };
+
+const Icon = ({ name }: { name: keyof typeof ICONS }) => (
+  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+    <path d={ICONS[name]} />
+  </svg>
+);
 
 function PanelButton({ id }: { id: 'notes' | 'comments' }) {
   const label = id === 'notes' ? 'Notes' : 'Comments';
@@ -106,14 +125,13 @@ function PanelButton({ id }: { id: 'notes' | 'comments' }) {
   const written = id === 'notes' && !!pad.value.trim();
   return (
     <button
-      title={written ? `${label}: something is written` : undefined}
+      class="panel-button"
+      title={written ? `${label}: something is written` : label}
       aria-pressed={panel.value === id}
       onClick={() => (panel.value = panel.value === id ? null : id)}
     >
-      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path d={ICONS[id]} />
-      </svg>
-      {label}
+      <Icon name={id} />
+      <span class="visually-hidden">{label}</span>
       {count > 0 && <span class="count-badge">{count}</span>}
       {written && <span class="has-pad" aria-hidden="true" />}
     </button>
@@ -129,7 +147,9 @@ function DocumentView({ open }: { open: Session }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<PdfView | null>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const findOpen = useSignal(false);
+  const moreOpen = useSignal(false);
   const nearTop = useSignal(false);
   const pillDismissed = useSignal(false);
   const scrolling = useSignal(false);
@@ -184,6 +204,7 @@ function DocumentView({ open }: { open: Session }) {
     nearTop.value = false;
     pillDismissed.value = false;
     scrolling.value = false;
+    moreOpen.value = false;
     if (fullscreen.value) containerRef.current?.focus({ preventScroll: true });
   }, [fullscreen.value]);
 
@@ -258,14 +279,7 @@ function DocumentView({ open }: { open: Session }) {
         const rects = selection.getRangeAt(selection.rangeCount - 1).getClientRects();
         const last = rects[rects.length - 1];
         const box = container.parentElement!.getBoundingClientRect();
-        if (last) {
-          const above = last.top - box.top - 46;
-          selectionMenu.value = {
-            x: Math.max(4, Math.min(last.right - box.left, box.width - 270)),
-            // Above the line, or below it when there is no room.
-            y: Math.max(4, Math.min(above >= 4 ? above : last.bottom - box.top + 6, box.height - 44)),
-          };
-        }
+        if (last) selectionMenu.value = { x: last.right - box.left, above: last.top - box.top, below: last.bottom - box.top };
       }
     });
 
@@ -287,6 +301,8 @@ function DocumentView({ open }: { open: Session }) {
     if (!fullscreen.value) return;
     const height = chromeRef.current?.offsetHeight ?? 0;
     nearTop.value = e.clientY <= 48;
+    // The open menu hangs below the bar; moving into it must not hide both.
+    if (moreOpen.value) return;
     if (e.clientY <= TOP_ZONE || (revealed.value && e.clientY <= height + 8)) {
       clearTimeout(timers.current.hide);
       timers.current.hide = undefined;
@@ -342,6 +358,11 @@ function DocumentView({ open }: { open: Session }) {
       if (mod && e.key === '0') return handled(), setScale('auto');
       if (e.key === 'F11') return handled(), void setFullscreen(!fullscreen.value);
       if (e.key === 'Escape') {
+        if (moreOpen.value) {
+          moreOpen.value = false;
+          chromeRef.current?.querySelector<HTMLElement>('.more > button')?.focus();
+          return handled();
+        }
         if (tool.value !== 'none' || selectionMenu.value) {
           setHighlighter(false);
           selectionMenu.value = null;
@@ -369,12 +390,26 @@ function DocumentView({ open }: { open: Session }) {
     viewRef.current?.flash(n.id);
   };
 
+  // Placed once it can be measured, so that it never runs off the page area.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const at = selectionMenu.value;
+    if (!menu || !at) return;
+    const area = menu.parentElement!;
+    const above = at.above - menu.offsetHeight - 6;
+    menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - menu.offsetWidth - 4))}px`;
+    // Above the line, or below it when there is no room.
+    menu.style.top = `${Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4))}px`;
+  }, [selectionMenu.value]);
+
   const preset = ZOOMS.some(([v]) => v === scaleOf(doc)) ? scaleOf(doc) : 'custom';
 
   return (
     <div class={`reader mode-${doc.viewMode}${fullscreen.value ? ' is-fullscreen' : ''}`} onPointerMove={onPointerMove}>
-      <div ref={chromeRef} class={`toolbar${revealed.value ? ' revealed' : ''}`} role="toolbar" aria-label="Document">
-        <button onClick={openFromDialog}>Open</button>
+      <div ref={chromeRef} class={`toolbar${revealed.value || moreOpen.value ? ' revealed' : ''}`} role="toolbar" aria-label="Document">
+        <button aria-label="Open" title="Open a PDF" onClick={openFromDialog}>
+          <Icon name="open" />
+        </button>
         <span class="title" title={doc.path}>
           {doc.name}
           {doc.dirty && (
@@ -385,7 +420,9 @@ function DocumentView({ open }: { open: Session }) {
         </span>
 
         <span class="group">
-          <button aria-label="Previous page" onClick={() => viewRef.current?.turn(-1)}>‹</button>
+          <button aria-label="Previous page" title="Previous page" onClick={() => viewRef.current?.turn(-1)}>
+            <Icon name="previous" />
+          </button>
           <input
             class="page-input"
             type="number"
@@ -396,51 +433,40 @@ function DocumentView({ open }: { open: Session }) {
             onChange={(e) => viewRef.current?.goToPage(Number(e.currentTarget.value))}
           />
           <span aria-hidden="true">/ {pdf.numPages}</span>
-          <button aria-label="Next page" onClick={() => viewRef.current?.turn(1)}>›</button>
+          <button aria-label="Next page" title="Next page" onClick={() => viewRef.current?.turn(1)}>
+            <Icon name="next" />
+          </button>
         </span>
 
         <span class="group">
-          <button aria-label="Zoom out" onClick={() => viewRef.current?.zoom(-1)}>−</button>
+          <button aria-label="Zoom out" title="Zoom out (Ctrl −)" onClick={() => viewRef.current?.zoom(-1)}>
+            <Icon name="zoomOut" />
+          </button>
           <select aria-label="Zoom level" value={preset} onChange={(e) => setScale(e.currentTarget.value)}>
             {preset === 'custom' && <option value="custom">{Math.round(zoom.value * 100)}%</option>}
             {ZOOMS.map(([value, label]) => (
               <option value={value}>{label}</option>
             ))}
           </select>
-          <button aria-label="Zoom in" onClick={() => viewRef.current?.zoom(1)}>+</button>
+          <button aria-label="Zoom in" title="Zoom in (Ctrl +)" onClick={() => viewRef.current?.zoom(1)}>
+            <Icon name="zoomIn" />
+          </button>
         </span>
 
         <span class="group" role="group" aria-label="View mode">
-          <button aria-pressed={doc.viewMode === 'reader'} onClick={() => updateDoc({ viewMode: 'reader' })}>
-            Reader
+          <button aria-label="Single" title="One page at a time across" aria-pressed={doc.viewMode === 'reader'} onClick={() => updateDoc({ viewMode: 'reader' })}>
+            <Icon name="single" />
           </button>
-          <button aria-pressed={doc.viewMode === 'book'} onClick={() => updateDoc({ viewMode: 'book' })}>
-            Book
+          <button aria-label="Book" title="Two pages, like a book" aria-pressed={doc.viewMode === 'book'} onClick={() => updateDoc({ viewMode: 'book' })}>
+            <Icon name="book" />
           </button>
         </span>
-        {doc.viewMode === 'reader' && (
-          <select
-            aria-label="Page flow"
-            value={doc.pageFlow}
-            onChange={(e) => updateDoc({ pageFlow: e.currentTarget.value as 'continuous' | 'single' })}
-          >
-            <option value="continuous">Continuous</option>
-            <option value="single">Single page</option>
-          </select>
-        )}
 
-        <button onClick={showFind}>Find</button>
-        <button aria-pressed={fullscreen.value} onClick={() => void setFullscreen(!fullscreen.value)}>
-          {fullscreen.value ? 'Exit full screen' : 'Full screen'}
-        </button>
         <span class="group">
-          <button disabled={!open.ready} aria-pressed={tool.value === 'highlight'} onPointerDown={(e) => e.preventDefault()} onClick={toggleHighlightTool}>
-            Annotate
+          <button aria-label="Highlight" title="Highlight (H)" disabled={!open.ready} aria-pressed={tool.value === 'highlight'} onPointerDown={(e) => e.preventDefault()} onClick={toggleHighlightTool}>
+            <Icon name="highlight" />
           </button>
           <Swatches disabled={!open.ready} onPick={pickPen} pressed={(c) => tool.value === 'highlight' && color.value === c} />
-          <button disabled={!open.ready} aria-pressed={tool.value === 'comment'} onClick={() => (tool.value = tool.value === 'comment' ? 'none' : 'comment')}>
-            Add comment
-          </button>
         </span>
         <span class="group">
           {(['notes', 'comments'] as const).map((id) => (
@@ -449,9 +475,41 @@ function DocumentView({ open }: { open: Session }) {
         </span>
 
         <span class="group">
-          <button class={doc.dirty ? 'primary' : ''} disabled={saving.value || !open.ready} onClick={() => void save()}>{saving.value ? 'Saving…' : 'Save'}</button>
-          <button disabled={saving.value || !open.ready} onClick={() => void saveAs()}>Save as</button>
-          <button onClick={() => void printDocument()}>Print</button>
+          <button
+            class={doc.dirty ? 'primary' : ''}
+            aria-label={saving.value ? 'Saving…' : 'Save'}
+            title="Save into the PDF (Ctrl+S)"
+            disabled={saving.value || !open.ready}
+            onClick={() => void save()}
+          >
+            <Icon name="save" />
+          </button>
+          <button aria-label="Find" title="Find (Ctrl+F)" onClick={showFind}>
+            <Icon name="find" />
+          </button>
+          <button
+            aria-label={fullscreen.value ? 'Exit full screen' : 'Full screen'}
+            title={fullscreen.value ? 'Exit full screen (F11)' : 'Full screen (F11)'}
+            aria-pressed={fullscreen.value}
+            onClick={() => void setFullscreen(!fullscreen.value)}
+          >
+            <Icon name={fullscreen.value ? 'windowed' : 'full'} />
+          </button>
+          <MoreMenu open={moreOpen}>
+            <button disabled={!open.ready} aria-pressed={tool.value === 'comment'} onClick={() => (tool.value = tool.value === 'comment' ? 'none' : 'comment')}>
+              Place comment
+            </button>
+            {doc.viewMode === 'reader' && (
+              <button
+                aria-pressed={doc.pageFlow === 'continuous'}
+                onClick={() => updateDoc({ pageFlow: doc.pageFlow === 'continuous' ? 'single' : 'continuous' })}
+              >
+                Scroll continuously
+              </button>
+            )}
+            <button disabled={saving.value || !open.ready} onClick={() => void saveAs()}>Save as…</button>
+            <button onClick={() => void printDocument()}>Print…</button>
+          </MoreMenu>
         </span>
       </div>
 
@@ -492,10 +550,10 @@ function DocumentView({ open }: { open: Session }) {
           </div>
           {selectionMenu.value && (
             <div
+              ref={menuRef}
               class="selection-menu"
               role="toolbar"
               aria-label="Selected text"
-              style={{ left: `${selectionMenu.value.x}px`, top: `${selectionMenu.value.y}px` }}
               onPointerDown={(e) => e.preventDefault()}
             >
               <Swatches
@@ -506,7 +564,7 @@ function DocumentView({ open }: { open: Session }) {
                 }}
               />
               <button onClick={() => markSelection('quote')}>Quote to note</button>
-              <button onClick={() => markSelection('comment')}>Comment</button>
+              <button onClick={() => markSelection('comment')}>Comment on selection</button>
             </div>
           )}
           {tool.value === 'comment' && <p class="tool-hint" role="status">Click on a page to place the comment.</p>}

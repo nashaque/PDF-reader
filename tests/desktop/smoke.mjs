@@ -134,7 +134,7 @@ try {
   await step('highlights and quotes selected text', async () => {
     await until('page 1', async () => (await text('.page[data-page-number="1"] .textLayer')).includes('Line 2'));
     await selectLine(2);
-    await press('Annotate');
+    await press('Highlight');
     await until('a highlight', async () => (await count('.pdfr-layer .mark')) === 1);
     await press('Notes');
     await selectLine(4);
@@ -320,7 +320,8 @@ try {
   });
 
   await step('prints the chosen pages through the system dialog', async () => {
-    await press('Print');
+    await press('More actions');
+    await press('Print…');
     await until('the page range box', () => js(`const i = document.querySelector('dialog input'); if (!i) return false; i.value = '1-2'; return true;`));
     await press('OK');
     const dialog = await until('print dialog', () => xdo('search', '--onlyvisible', '--name', '^Print').split('\n')[0], 30000);

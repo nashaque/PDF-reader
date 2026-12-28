@@ -65,7 +65,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await scan(page), 'notes').toEqual([]);
     await page.getByRole('button', { name: /^Comments/ }).click();
     await page.getByRole('button', { name: 'Comment on this page' }).click();
-    await page.getByRole('button', { name: 'Annotate' }).click();
+    await page.getByRole('button', { name: 'Highlight', exact: true }).click();
     expect(await scan(page), 'reader').toEqual([]);
     await page.getByRole('button', { name: 'Library' }).click();
     await page.getByRole('button', { name: 'New category' }).click();

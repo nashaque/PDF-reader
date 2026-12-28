@@ -19,7 +19,7 @@ export async function openFile(page: Page, name: string) {
   await (await chooser).setFiles(fixture(name));
   await expect(page.locator('.page[data-page-number="1"] .textLayer')).toContainText(`${name} page 1`);
   // Pages show first; editing waits for the file's notes.
-  await expect(page.getByRole('button', { name: 'Annotate' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Highlight', exact: true })).toBeEnabled();
 }
 
 export const pageBox = (page: Page, n: number) => page.locator(`.page[data-page-number="${n}"]`).boundingBox();

@@ -26,7 +26,7 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 
 ## Features
 
-- **Reader view:** continuous or single page, zoom, find, full screen.
+- **Single view:** continuous scrolling or a page at a time, zoom, find, full screen. The toolbar uses icons (hover for their names); less-used actions are under **⋯**: place a comment, continuous scrolling, Save as, Print.
 - **Book view:** two-page spreads with the cover alone; one page at a time in narrow windows. View mode, zoom and last page are remembered per document.
 - **Highlights:** four colors. Click a color once to use it as a highlighter until you click it again or press Esc.
 - **Notes:** one writing pad per PDF. Select text and press Q to quote it with its page number. Jump to a cited page, export the pad as `.txt` or `.md`, or save a copy of the PDF without it.

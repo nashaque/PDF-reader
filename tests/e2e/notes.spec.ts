@@ -55,11 +55,12 @@ test('highlights, the writing pad and comments persist across a reload', async (
   await expect(pad).toHaveValue(/^“Line 5 of page 1[^\n]*\(p\. 1\)\n“Line 3/);
   await expect(page.locator('.panel .note')).toHaveCount(3);
 
-  await page.getByRole('button', { name: 'Add comment' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Place comment' }).click();
   await page.locator('.page[data-page-number="1"]').click({ position: { x: 200, y: 450 } });
   await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('Pinned here');
   await selectLine(page, 7);
-  await page.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Comment' }).click();
+  await page.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Comment on selection' }).click();
   await expect(page.locator('.pdfr-layer .pin')).toHaveCount(2);
   // Comments are not highlights, and are listed apart.
   await expect(page.locator('.pdfr-layer .mark')).toHaveCount(3);
@@ -133,7 +134,7 @@ test('full screen hides the top bar until the pointer reaches the top edge', asy
 
 test('saved annotations are read back from the file and hidden from the page canvas', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Annotate' }).click();
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click();
   await selectLine(page, 2);
   await page.keyboard.press('Control+s');
   await expect(page.locator('.toolbar .dirty')).not.toBeAttached();
@@ -207,7 +208,8 @@ test('printing renders the chosen pages', async ({ page }) => {
       (window as any).printed = document.querySelectorAll('#print-root img').length;
     };
   });
-  await page.getByRole('button', { name: 'Print' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Print…' }).click();
   await page.getByRole('dialog').locator('input').fill('2-3');
   await page.getByRole('button', { name: 'OK', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).printed)).toBe(2);

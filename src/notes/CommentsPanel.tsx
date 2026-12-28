@@ -44,12 +44,7 @@ function Comment({ note, active, onReveal }: { note: Note; active: boolean; onRe
     <li ref={ref} class={`note card${active ? ' active' : ''}`} style={{ borderLeftColor: note.color }}>
       <div class="note-head">
         <button onClick={() => onReveal(note)}>Page {note.page}</button>
-        <span class="card-actions">
-          <ColorSelect note={note} />
-          <button aria-label={`Jump to comment on page ${note.page}`} onClick={() => onReveal(note)}>Jump</button>
-          <button aria-label={`Edit comment on page ${note.page}`} onClick={edit}>Edit</button>
-          <button aria-label={`Delete comment on page ${note.page}`} onClick={() => void remove(note)}>Delete</button>
-        </span>
+        <ColorSelect note={note} />
       </div>
       {note.quote && <blockquote class="snippet">{note.quote}</blockquote>}
       <textarea
@@ -67,6 +62,11 @@ function Comment({ note, active, onReveal }: { note: Note; active: boolean; onRe
         }}
         onInput={(e) => editNote(note.id, { body: e.currentTarget.value })}
       />
+      <div class="card-actions">
+        <button aria-label={`Jump to comment on page ${note.page}`} onClick={() => onReveal(note)}>Jump</button>
+        <button aria-label={`Edit comment on page ${note.page}`} onClick={edit}>Edit</button>
+        <button aria-label={`Delete comment on page ${note.page}`} onClick={() => void remove(note)}>Delete</button>
+      </div>
     </li>
   );
 }

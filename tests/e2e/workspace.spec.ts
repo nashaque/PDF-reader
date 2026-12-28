@@ -138,7 +138,7 @@ test('opens a page image larger than one read returns', async ({ page }) => {
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Open a PDF' }).click();
   await (await chooser).setFiles({ name: 'big.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) });
-  await expect(page.getByRole('button', { name: 'Annotate' })).toBeEnabled({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Highlight', exact: true })).toBeEnabled({ timeout: 20_000 });
   await expect(page.locator('.page[data-page-number="1"] canvas')).toBeVisible();
 });
 
@@ -151,4 +151,33 @@ test('Esc on an older empty comment keeps it', async ({ page }) => {
   await box.focus();
   await box.press('Escape');
   await expect(page.locator('.pdfr-layer .pin')).toHaveCount(1);
+});
+
+test('the toolbar stays on one row and the menu closes with Esc', async ({ page }) => {
+  const bar = page.getByRole('toolbar', { name: 'Document' });
+  await openFile(page, 'sample');
+  for (const width of [800, 960, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect((await bar.boundingBox())!.height, `${width}px`).toBeLessThan(50);
+  }
+  const more = page.getByRole('button', { name: 'More actions' });
+  await more.click();
+  const scroll = page.getByRole('button', { name: 'Scroll continuously' });
+  await expect(scroll).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(scroll).toBeHidden();
+  await expect(more).toBeFocused();
+});
+
+test('the actions for selected text stay inside a narrow window', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 });
+  await openFile(page, 'sample');
+  await page.evaluate(() => {
+    const line = [...document.querySelectorAll('.page[data-page-number="1"] .textLayer span')].find((s) => s.textContent!.startsWith('Line 3'))!;
+    getSelection()!.selectAllChildren(line);
+    document.querySelector('.viewer-container')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  });
+  const box = (await page.getByRole('toolbar', { name: 'Selected text' }).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(700);
 });

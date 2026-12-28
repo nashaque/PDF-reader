@@ -59,9 +59,20 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .hint { color: var(--muted); }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.toolbar .title { flex: 1 1 100px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.toolbar .title { flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .group { display: inline-flex; align-items: center; gap: 2px; }
-.page-input { width: 5em; }
+.page-input { width: 4.5em; }
+/* Only Save is solid; what is switched on is tinted. */
+.toolbar button[aria-pressed='true']:not(.swatch), .menu button[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: var(--accent); color: var(--text); }
+.toolbar .icon { margin: 0; }
+.toolbar button > .icon:only-child { margin: 0; }
+.toolbar .icon { width: 18px; height: 18px; stroke-linecap: round; }
+.toolbar button:not(.swatch) { min-width: 32px; padding: 4px 6px; }
+.more .icon { stroke-width: 3; }
+.more { position: relative; display: inline-flex; }
+.menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; gap: 2px; padding: 4px; min-width: 190px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
+.menu button { text-align: left; border-color: transparent; }
+input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; padding: 0; border: 0; vertical-align: middle; accent-color: var(--accent); }
 .findbar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .findbar input { flex: 1; max-width: 320px; min-width: 0; }
 
@@ -90,7 +101,7 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 #print-root { display: none; }
 
 .dirty { color: var(--accent); }
-.swatch { width: 28px; min-height: 28px; padding: 0; }
+.swatch { width: 28px; min-height: 28px; padding: 0; border-color: var(--muted); }
 .swatch[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: -5px; box-shadow: 0 0 0 2px var(--accent); }
 .tool-highlight .textLayer, .tool-highlight .textLayer span { cursor: crosshair; }
 /* No z-index here: it would stop the marks blending with the page below. */
@@ -101,7 +112,7 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .pdfr-layer .pin.active { outline: 3px solid #1d4fb8; }
 .tool-comment .viewer-container { cursor: crosshair; }
 .tool-comment .textLayer { pointer-events: none; }
-.selection-menu { position: absolute; z-index: 5; display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
+.selection-menu { position: absolute; z-index: 5; display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100% - 8px); gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
 .tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
 
 .panel { flex: none; max-width: 70vw; overflow: auto; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
@@ -114,15 +125,14 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .resize-x { width: 5px; flex: none; cursor: col-resize; touch-action: none; background: var(--border); }
 .resize-y { height: 9px; flex: none; cursor: row-resize; touch-action: none; border-block: 3px solid var(--surface); background: var(--border); }
 .citations, .pad-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
-.card-actions { display: flex; gap: 2px; margin-left: auto; opacity: 0; }
+.card-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; opacity: 0; }
 .card:hover .card-actions, .card:focus-within .card-actions, .card.active .card-actions { opacity: 1; }
 @media (hover: none) { .card-actions { opacity: 1; } }
-.note-head { flex-wrap: wrap; }
 .note blockquote.snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 .icon { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-.count-badge { margin-left: 5px; font-size: 0.75rem; border: 1px solid currentColor; border-radius: 999px; padding: 0 5px; }
-.has-pad { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-left: 5px; vertical-align: 6px; }
+.count-badge { margin-left: 3px; font-size: 0.75rem; border: 1px solid currentColor; border-radius: 999px; padding: 0 5px; }
+.has-pad { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-left: 2px; vertical-align: 6px; }
 
 .status-pill, .pen-pill { position: absolute; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
 .status-pill { left: 10px; bottom: 10px; }
@@ -149,13 +159,17 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .note-head { display: flex; gap: 4px; align-items: center; }
 .note-head > button:first-child { flex: 1; text-align: left; border-color: transparent; }
 .note blockquote { margin: 6px 0; padding-left: 8px; border-left: 2px solid var(--border); color: var(--muted); overflow-wrap: anywhere; }
-.note textarea { width: 100%; resize: vertical; }
+.note textarea { width: 100%; margin-top: 4px; resize: vertical; }
 
 @media (max-width: 760px) {
   .panel { position: absolute; inset: 0 0 0 auto; max-width: 92%; z-index: 6; box-shadow: -4px 0 16px rgb(0 0 0 / 0.3); }
   .resize-x { display: none; }
-  .toolbar .title { flex-basis: 100%; }
-  /* Little room: the colours appear while the highlighter is on. */
+  /* The name takes the rest of the first line, beside Open. */
+  .toolbar .title { flex-basis: calc(100% - 44px); }
+}
+
+/* Little room: the colours appear while the highlighter is on. */
+@media (max-width: 900px) {
   .toolbar .swatches:not(:has([aria-pressed='true'])) { display: none; }
 }
 

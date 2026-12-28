@@ -92,3 +92,6 @@ Measured on the production web build in headless Chromium on the development con
 - **Review.** A review agent found eight problems, the worst being that a page image over 16 MiB never loaded, and that a replaced file could have newer notes overwritten by older ones. All eight are fixed; the fixes were not reviewed again.
 - **Speed, measured.** On a generated 200-page, 184 MB scan under a virtual display: first page 8.5 s to 4.7 s, editing ready later (8.5 s to 10.3 s). Dragging a selection did not improve in the middle case (median frame 49 ms before, 59 ms after), though the slow frames did (95th percentile 154 ms to 80 ms). The targets of 50 ms to draw a highlight and 16.7 ms per frame were **not met** here (198 ms and 59 ms).
 
+## 2026-12-28 20:20 UTC: One-row icon toolbar
+
+After a design review you asked for the toolbar and three bugs to be fixed, with icons instead of words. The toolbar is now one row from 800 px up, with tooltips; Place comment, continuous scrolling, Save as and Print moved under "⋯". The "Reader" view mode is now "Single", "Annotate" is "Highlight", and only Save is drawn solid. Fixed: the selected-text pop-up running off the edge, the crowded comment card, and misaligned radio buttons. Menu items and panel buttons keep their words.

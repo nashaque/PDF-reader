@@ -8,7 +8,7 @@ Date: 2026-12-28 (UTC). Test machine: Ubuntu 24.04 container, no physical displa
 |---|---|
 | Unit tests (Vitest) | 34 passed |
 | Rust tests | 3 passed |
-| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 36 passed |
+| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 38 passed |
 | Real desktop app on Linux (release build, WebKitGTK, under Xvfb) | 19 passed |
 | GitHub Actions | See the pull request's checks |
 | Running on Windows | **Not tested** |
