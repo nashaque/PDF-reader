@@ -18,6 +18,8 @@ export interface DocRecord {
   scale: string;
   bookScale?: string;
   lastPage: number;
+  /** Free writing about the document. */
+  pad?: string;
   /** True while notes differ from what is written in the file. */
   dirty: boolean;
   /** The file as last read or written by the app. */

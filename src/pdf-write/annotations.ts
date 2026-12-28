@@ -14,10 +14,14 @@ import {
 import type { Note, NoteKind, Rect } from './types';
 
 const OWNER = 'pdfr:';
+/** A private catalog entry: other readers ignore it. */
+const PAD = 'PDFR_Pad';
 const COMMENT_SIZE = 20;
 
 export interface AnnotationReport {
   notes: Note[];
+  /** The free writing about the document. */
+  pad: string;
   /** pdf.js ids of the app's annotations, so the viewer can hide them. */
   annotationIds: string[];
   encrypted: boolean;
@@ -110,7 +114,8 @@ export async function readAnnotations(bytes: Uint8Array, password?: string): Pro
       }
     }
   });
-  return { notes, annotationIds, encrypted: doc.isEncrypted, signed: isSigned(doc) };
+  const pad = text(doc.catalog, PAD) ?? '';
+  return { notes, pad, annotationIds, encrypted: doc.isEncrypted, signed: isSigned(doc) };
 }
 
 /**
@@ -207,8 +212,8 @@ function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
   page.node.addAnnot(doc.context.register(annotation));
 }
 
-/** Returns a copy of the PDF whose app annotations are exactly `notes`. */
-export async function writeAnnotations(bytes: Uint8Array, notes: Note[]) {
+/** Returns a copy of the PDF holding exactly these app annotations and pad. */
+export async function writeAnnotations(bytes: Uint8Array, notes: Note[], pad = '') {
   const doc = await loadDocument(bytes);
   if (doc.isEncrypted) throw new Error('Writing into a password-protected PDF is not supported.');
   const pages = doc.getPages();
@@ -219,5 +224,7 @@ export async function writeAnnotations(bytes: Uint8Array, notes: Note[]) {
     if (page) addNote(doc, page, note);
     else skipped++;
   }
+  if (pad) doc.catalog.set(PDFName.of(PAD), PDFHexString.fromText(pad));
+  else doc.catalog.delete(PDFName.of(PAD));
   return { bytes: await doc.save({ updateFieldAppearances: false }), skipped };
 }

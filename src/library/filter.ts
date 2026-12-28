@@ -72,7 +72,7 @@ export function summarize(docs: DocRecord[], notes: StoredNote[], missing: Set<s
     return {
       doc,
       counts,
-      noteText: own.map((n) => `${n.quote} ${n.body}`).join(' ').toLowerCase(),
+      noteText: [doc.pad ?? '', ...own.map((n) => `${n.quote} ${n.body}`)].join(' ').toLowerCase(),
       missing: missing.has(doc.id),
     };
   });
@@ -95,9 +95,10 @@ export function filterEntries(entries: Entry[], categories: Category[], query: Q
   const names = new Map(categories.map((c) => [c.id, c.name.toLowerCase()]));
 
   const matches = ({ doc, counts, noteText, missing }: Entry) => {
+    const hasNotes = !!doc.pad?.trim() || counts.highlight + counts.comment + counts.quote > 0;
     if (inside && !doc.categoryIds.some((id) => inside.has(id))) return false;
     if (query.selection === 'uncategorized' && doc.categoryIds.some((id) => known.has(id))) return false;
-    if (query.show === 'annotated' && counts.highlight + counts.comment + counts.quote === 0) return false;
+    if (query.show === 'annotated' && !hasNotes) return false;
     if (query.show === 'commented' && counts.comment === 0) return false;
     if (query.show === 'unsaved' && !doc.dirty) return false;
     if (query.show === 'missing' && !missing) return false;

@@ -30,7 +30,7 @@ async function canvasColorAfter(page: Page, n: number) {
   );
 }
 
-test('highlights, quotes and comments persist across a reload', async ({ page }) => {
+test('highlights, the writing pad and comments persist across a reload', async ({ page }) => {
   const errors = watchErrors(page);
   await openFile(page, 'sample');
 
@@ -41,21 +41,94 @@ test('highlights, quotes and comments persist across a reload', async ({ page })
 
   await selectLine(page, 3);
   await page.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Quote to note' }).click();
-  await expect(page.locator('.panel blockquote').last()).toHaveText('Line 3 of page 1: the quick brown fox jumps over.');
-  await page.getByLabel('Note for quote on page 1').fill('Worth citing');
+  const quote = '“Line 3 of page 1: the quick brown fox jumps over.” (p. 1)\n';
+  const pad = page.getByLabel('Notes for this PDF');
+  await expect(pad).toHaveValue(quote);
+  await pad.press('Control+End');
+  await pad.pressSequentially('Worth citing');
+  await expect(pad).toHaveValue(`${quote}Worth citing`);
 
-  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  // A second quote goes where the cursor is: here, the very start.
+  await pad.press('Control+Home');
+  await selectLine(page, 5);
+  await page.getByRole('button', { name: 'Quote selection' }).click();
+  await expect(pad).toHaveValue(/^“Line 5 of page 1[^\n]*\(p\. 1\)\n“Line 3/);
+  await expect(page.locator('.panel .note')).toHaveCount(3);
+
+  await page.getByRole('button', { name: 'Add comment' }).click();
   await page.locator('.page[data-page-number="1"]').click({ position: { x: 200, y: 450 } });
-  await page.getByLabel('Note for comment on page 1').fill('Pinned here');
-  await expect(page.locator('.pdfr-layer .pin')).toHaveCount(1);
+  await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('Pinned here');
+  await selectLine(page, 7);
+  await page.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Comment' }).click();
+  await expect(page.locator('.pdfr-layer .pin')).toHaveCount(2);
+  // Comments are not highlights, and are listed apart.
+  await expect(page.locator('.pdfr-layer .mark')).toHaveCount(3);
+  await expect(page.locator('.panel .note')).toHaveCount(2);
+  await expect(page.locator('.panel blockquote')).toContainText('Line 7 of page 1');
   await expect(page.getByText('Unsaved changes')).toBeAttached();
 
   await page.reload();
   await openFile(page, 'sample');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await expect(page.getByLabel('Notes for this PDF')).toHaveValue(/Worth citing$/);
   await expect(page.locator('.panel .note')).toHaveCount(3);
-  await expect(page.getByLabel('Note for quote on page 1')).toHaveValue('Worth citing');
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
+  await expect(page.locator('.panel .note')).toHaveCount(2);
   expect(errors).toEqual([]);
+});
+
+/** Drops the stored copy of a file onto the window under another name. */
+const reopenAs = (page: Page, from: string, name: string) =>
+  page.evaluate(
+    async ({ from, name }) => {
+      const cache = await caches.open('pdfr-files');
+      const bytes = await (await cache.match(`/__files__/${encodeURIComponent(from)}`))!.arrayBuffer();
+      const data = new DataTransfer();
+      data.items.add(new File([bytes], name, { type: 'application/pdf' }));
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
+    },
+    { from, name },
+  );
+
+test('the writing pad travels inside the saved PDF', async ({ page }) => {
+  await openFile(page, 'sample');
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByLabel('Notes for this PDF').fill('Kept in the file');
+  await page.keyboard.press('Control+s');
+  await expect(page.getByText('Unsaved changes')).not.toBeAttached();
+  await reopenAs(page, '/files/sample.pdf', 'sent.pdf');
+  await expect(page.getByTitle('/files/sent.pdf')).toBeVisible();
+  await expect(page.getByLabel('Notes for this PDF')).toHaveValue('Kept in the file');
+});
+
+test('the highlighter stays on until put down, and is remembered', async ({ page }) => {
+  await openFile(page, 'sample');
+  const blue = page.getByRole('toolbar', { name: 'Document' }).getByRole('button', { name: 'Blue' });
+  await blue.click();
+  await selectLine(page, 1);
+  await selectLine(page, 2);
+  await expect(page.locator('.pdfr-layer .mark')).toHaveCount(2);
+  await page.reload();
+  await openFile(page, 'sample');
+  await expect(blue).toHaveAttribute('aria-pressed', 'true');
+  await blue.click();
+  await selectLine(page, 3);
+  await expect(page.getByRole('toolbar', { name: 'Selected text' })).toBeVisible();
+  await expect(page.locator('.pdfr-layer .mark')).toHaveCount(2);
+});
+
+test('full screen hides the top bar until the pointer reaches the top edge', async ({ page }) => {
+  await openFile(page, 'sample');
+  const bar = page.getByRole('toolbar', { name: 'Document' });
+  await page.getByRole('button', { name: 'Full screen' }).click();
+  await expect(bar).not.toBeInViewport();
+  await page.mouse.move(400, 300);
+  await page.mouse.move(400, 0);
+  await expect(bar).toBeInViewport();
+  await page.mouse.move(400, 300);
+  await expect(bar).not.toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeInViewport();
 });
 
 test('saved annotations are read back from the file and hidden from the page canvas', async ({ page }) => {
@@ -95,7 +168,7 @@ test('saved annotations are read back from the file and hidden from the page can
 
 test('deleting a note removes it from the page', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
   await page.getByRole('button', { name: 'Comment on this page' }).click();
   await expect(page.locator('.pdfr-layer .pin')).toHaveCount(1);
   await page.getByRole('button', { name: 'Delete comment on page 1' }).click();
@@ -104,12 +177,12 @@ test('deleting a note removes it from the page', async ({ page }) => {
 
 test('a copy of an annotated file does not take the original notes', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
   await page.getByRole('button', { name: 'Comment on this page' }).click();
-  await page.getByLabel('Note for comment on page 1').fill('original');
+  await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('original');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Unsaved changes')).not.toBeAttached();
-  await page.getByLabel('Note for comment on page 1').fill('original, edited');
+  await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('original, edited');
 
   await page.evaluate(async () => {
     const cache = await caches.open('pdfr-files');
@@ -119,12 +192,12 @@ test('a copy of an annotated file does not take the original notes', async ({ pa
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, cancelable: true }));
   });
   await expect(page.getByTitle('/files/copy.pdf')).toBeVisible();
-  await expect(page.getByLabel('Note for comment on page 1')).toHaveValue('original');
+  await expect(page.getByRole('textbox', { name: 'Comment on page 1' })).toHaveValue('original');
 
   await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Open sample.pdf' }).click();
-  await page.getByRole('button', { name: 'Notes', exact: true }).and(page.locator('[aria-pressed="false"]')).click({ timeout: 1000 }).catch(() => {});
-  await expect(page.getByLabel('Note for comment on page 1')).toHaveValue('original, edited');
+  await page.getByRole('button', { name: 'Comments', exact: true }).and(page.locator('[aria-pressed="false"]')).click({ timeout: 1000 }).catch(() => {});
+  await expect(page.getByRole('textbox', { name: 'Comment on page 1' })).toHaveValue('original, edited');
 });
 
 test('printing renders the chosen pages', async ({ page }) => {

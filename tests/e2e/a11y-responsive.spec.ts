@@ -33,7 +33,9 @@ for (const size of SIZES) {
     // There must still be room to read.
     const viewer = (await page.locator('.viewport').boundingBox())!;
     expect(viewer.height).toBeGreaterThan(size.height * 0.4);
-    await page.getByRole('button', { name: 'Close notes panel' }).click();
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
+    expect(await clipped(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Close comments panel' }).click();
     await page.getByRole('button', { name: 'Tools' }).click();
     expect(await clipped(page)).toEqual([]);
     expect(errors).toEqual([]);
@@ -56,6 +58,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await scan(page), 'empty library').toEqual([]);
     await openFile(page, 'sample');
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByLabel('Notes for this PDF').fill('Something');
+    expect(await scan(page), 'notes').toEqual([]);
+    await page.getByRole('button', { name: 'Comments', exact: true }).click();
     await page.getByRole('button', { name: 'Comment on this page' }).click();
     await page.getByRole('button', { name: 'Annotate' }).click();
     expect(await scan(page), 'reader').toEqual([]);

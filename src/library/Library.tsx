@@ -12,11 +12,12 @@ const PAGE = 100;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function summary({ counts }: Entry) {
+function summary({ counts, doc }: Entry) {
   const parts = [
     counts.highlight && plural(counts.highlight, 'highlight'),
     counts.comment && plural(counts.comment, 'comment'),
     counts.quote && plural(counts.quote, 'quote'),
+    !!doc.pad?.trim() && 'written notes',
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'No notes';
 }

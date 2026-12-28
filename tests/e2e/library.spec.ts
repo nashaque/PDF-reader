@@ -55,9 +55,9 @@ test('creates nested categories, assigns by menu and drag, then filters', async 
 test('shows note counts and finds documents by note text', async ({ page }) => {
   await add(page, 'sample', 'second');
   await page.getByRole('button', { name: 'Open sample.pdf' }).click();
-  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
   await page.getByRole('button', { name: 'Comment on this page' }).click();
-  await page.getByLabel('Note for comment on page 1').fill('zebra crossing');
+  await page.getByRole('textbox', { name: 'Comment on page 1' }).fill('zebra crossing');
   await page.getByRole('button', { name: 'Library' }).click();
   await expect(page.locator('.doc', { hasText: 'sample.pdf' }).locator('.summary')).toHaveText('1 comment');
   await page.getByLabel('Search library').fill('zebra');
@@ -84,7 +84,7 @@ test('moves a category from the keyboard and confirms removing noted documents',
   await expect(page.locator('.categories ul ul').getByRole('button', { name: 'Beta', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Open sample.pdf' }).click();
-  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.getByRole('button', { name: 'Comments', exact: true }).click();
   await page.getByRole('button', { name: 'Comment on this page' }).click();
   await page.getByRole('button', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Remove sample.pdf from library' }).click();

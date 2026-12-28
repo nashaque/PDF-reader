@@ -1,8 +1,9 @@
 // Notes of the open document. Every change is written to the database at once,
 // so nothing is lost before the user saves into the PDF.
 import { signal } from '@preact/signals';
-import { deleteNote, putNote } from '../db/db';
+import { deleteNote, patchDoc, putNote } from '../db/db';
 import type { Note, NoteKind, Rect } from '../pdf-write/types';
+import { insertBlock, quoteBlock } from './pad';
 import { session, updateDoc } from './session';
 
 export const COLORS = [
@@ -13,8 +14,13 @@ export const COLORS = [
 ];
 
 export const notes = signal<Note[]>([]);
+/** The document's free writing. */
+export const pad = signal('');
 export const activeNote = signal<string | null>(null);
-export const panelOpen = signal(false);
+export const panel = signal<'notes' | 'comments' | null>(null);
+
+/** Where quotes go in the pad; the end when the user has not placed a cursor. */
+export const padCursor = { at: undefined as number | undefined };
 
 const stored = localStorage.getItem('highlight-color');
 export const color = signal(COLORS.some(([c]) => c === stored) ? stored! : COLORS[0][0]);
@@ -26,6 +32,18 @@ export function setColor(value: string) {
 
 function changed() {
   if (!session.value?.doc.dirty) updateDoc({ dirty: true });
+}
+
+export function editPad(text: string) {
+  pad.value = text;
+  void patchDoc(session.value!.doc.id, { pad: text });
+  changed();
+}
+
+export function insertQuote(quote: string, page: number) {
+  const next = insertBlock(pad.value, quoteBlock(quote, page), padCursor.at);
+  if (padCursor.at !== undefined) padCursor.at = next.cursor;
+  editPad(next.text);
 }
 
 export function addNote(kind: NoteKind, page: number, rects: Rect[], quote = ''): Note {

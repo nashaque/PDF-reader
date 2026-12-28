@@ -2,13 +2,15 @@ import 'pdfjs-dist/legacy/web/pdf_viewer.css';
 import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { fullscreen, openInReader, setFullscreen } from '../app';
-import { NotePanel } from '../notes/Panel';
+import { CommentsPanel } from '../notes/CommentsPanel';
+import { NotesPanel } from '../notes/NotesPanel';
 import { platform } from '../platform';
-import { activeNote, addNote, color, COLORS, notes, panelOpen, setColor } from './notes';
+import { activeNote, addNote, color, COLORS, insertQuote, notes, panel, setColor } from './notes';
 import { printDocument } from './print';
 import { save, saveAs, saving } from './save';
 import { alertUser } from '../ui/dialog';
 import type { DocRecord } from '../db/db';
+import type { Note } from '../pdf-write/types';
 import { loading, session, updateDoc, type Session } from './session';
 import { PdfView } from './view';
 
@@ -17,6 +19,14 @@ const zoom = signal(1);
 const matches = signal({ current: 0, total: 0, notFound: false });
 /** What a click or selection on the page does. */
 const tool = signal<'none' | 'highlight' | 'comment'>('none');
+/** The top bar, which is out of sight in full screen until asked for. */
+const revealed = signal(false);
+
+const highlighterOn = () => localStorage.getItem('highlighter') === 'on';
+function setHighlighter(on: boolean) {
+  tool.value = on ? 'highlight' : 'none';
+  localStorage.setItem('highlighter', on ? 'on' : 'off');
+}
 /** Where to show the actions for the selected text. */
 const selectionMenu = signal<{ x: number; y: number } | null>(null);
 
@@ -51,20 +61,24 @@ export default function Reader() {
   return <DocumentView key={open.doc.id} open={open} />;
 }
 
-function Swatches({ onPick }: { onPick?: () => void }) {
+interface SwatchProps {
+  onPick: (color: string) => void;
+  pressed: (color: string) => boolean;
+  disabled?: boolean;
+}
+
+function Swatches({ onPick, pressed, disabled }: SwatchProps) {
   return (
-    <span class="group" role="group" aria-label="Highlight color">
+    <span class="group swatches" role="group" aria-label="Highlight color">
       {COLORS.map(([value, name]) => (
         <button
           class="swatch"
           style={{ backgroundColor: value }}
           aria-label={name}
-          aria-pressed={color.value === value}
+          aria-pressed={pressed(value)}
+          disabled={disabled}
           onPointerDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setColor(value);
-            onPick?.();
-          }}
+          onClick={() => onPick(value)}
         />
       ))}
     </span>
@@ -79,6 +93,7 @@ function DocumentView({ open }: { open: Session }) {
   const { doc, pdf } = open;
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<PdfView | null>(null);
+  const chromeRef = useRef<HTMLDivElement>(null);
   const findOpen = useSignal(false);
   const query = useSignal('');
 
@@ -102,10 +117,9 @@ function DocumentView({ open }: { open: Session }) {
     );
     viewRef.current = view;
     page.value = doc.lastPage;
-    view.hideAnnotations(open.hidden);
     view.onSelectNote = showNote;
     const stopDrawing = effect(() => view.setNotes(notes.value, activeNote.value));
-    tool.value = 'none';
+    tool.value = highlighterOn() ? 'highlight' : 'none';
     return () => {
       stopDrawing();
       selectionMenu.value = null;
@@ -119,21 +133,38 @@ function DocumentView({ open }: { open: Session }) {
     viewRef.current?.update({ viewMode: doc.viewMode, pageFlow: doc.pageFlow, scale: scaleOf(doc) });
   }, [doc.viewMode, doc.pageFlow]);
 
+  // The app's own annotations are drawn by the overlay once they have been read.
+  useEffect(() => viewRef.current?.hideAnnotations(open.hidden), [open.hidden]);
+
+  useEffect(() => {
+    revealed.value = false;
+    if (fullscreen.value) containerRef.current?.focus({ preventScroll: true });
+  }, [fullscreen.value]);
+
   const showNote = (id: string) => {
     activeNote.value = id;
-    panelOpen.value = true;
+    panel.value = notes.value.find((n) => n.id === id)?.kind === 'comment' ? 'comments' : 'notes';
   };
 
-  /** Turns the selected text into highlights or quote notes. */
+  /** Highlights the selected text, and may also quote it or comment on it. */
   const markSelection = (kind: 'highlight' | 'quote' | 'comment') => {
-    const parts = viewRef.current?.selection() ?? [];
+    const parts = session.value?.ready ? (viewRef.current?.selection() ?? []) : [];
     if (!parts.length) return false;
-    const made = parts.map((part) =>
-      addNote(kind === 'comment' ? 'highlight' : kind, part.page, part.rects, part.text),
-    );
     window.getSelection()?.removeAllRanges();
     selectionMenu.value = null;
-    if (kind !== 'highlight') showNote(made[0].id);
+    if (kind === 'comment') {
+      // The pin goes where the first selected line ends.
+      const [{ page, rects, text }] = parts;
+      const [, y1, x2] = rects[0];
+      showNote(addNote('comment', page, [[x2 + 2, y1, x2 + 22, y1 + 20]], text).id);
+      return true;
+    }
+    const made = parts.map((part) => addNote('highlight', part.page, part.rects, part.text));
+    if (kind === 'quote') {
+      panel.value = 'notes';
+      for (const part of parts) insertQuote(part.text, part.page);
+      activeNote.value = made[0].id;
+    }
     return true;
   };
 
@@ -143,7 +174,7 @@ function DocumentView({ open }: { open: Session }) {
 
   const commentHere = async () => {
     const view = viewRef.current;
-    if (!view) return;
+    if (!view || !session.value?.ready) return;
     const at = await view.cornerOf(page.value);
     showNote(addNote('comment', page.value, [[at.x, at.y, at.x + 20, at.y + 20]]).id);
   };
@@ -153,9 +184,10 @@ function DocumentView({ open }: { open: Session }) {
     if (!view || !window.getSelection()?.isCollapsed || (e.target as Element).closest('.pin')) return;
     const at = view.pointAt(e.clientX, e.clientY);
     if (!at) return;
+    if (!session.value?.ready) return;
     if (tool.value === 'comment') {
       showNote(addNote('comment', at.page, [[at.x, at.y - 20, at.x + 20, at.y]]).id);
-      tool.value = 'none';
+      tool.value = highlighterOn() ? 'highlight' : 'none';
       return;
     }
     const hit = notes.value.find(
@@ -192,7 +224,22 @@ function DocumentView({ open }: { open: Session }) {
   const toggleHighlightTool = () => {
     // With text already selected, the button highlights it straight away.
     if (markSelection('highlight')) return;
-    tool.value = tool.value === 'highlight' ? 'none' : 'highlight';
+    setHighlighter(tool.value !== 'highlight');
+  };
+
+  /** One click on a colour picks it up like a pen; another puts it down. */
+  const pickPen = (value: string) => {
+    const putDown = tool.value === 'highlight' && color.value === value;
+    setColor(value);
+    if (!markSelection('highlight')) setHighlighter(!putDown);
+  };
+
+  /** In full screen the bar shows while the pointer is at the top edge. */
+  const onPointerMove = (e: PointerEvent) => {
+    if (!fullscreen.value) return;
+    const height = chromeRef.current?.offsetHeight ?? 0;
+    if (e.clientY <= 4) revealed.value = true;
+    else if (e.clientY > height + 8) revealed.value = false;
   };
 
   const setScale = (scale: string) => {
@@ -230,7 +277,7 @@ function DocumentView({ open }: { open: Session }) {
       if (e.key === 'F11') return handled(), void setFullscreen(!fullscreen.value);
       if (e.key === 'Escape') {
         if (tool.value !== 'none' || selectionMenu.value) {
-          tool.value = 'none';
+          setHighlighter(false);
           selectionMenu.value = null;
           return handled();
         }
@@ -247,11 +294,16 @@ function DocumentView({ open }: { open: Session }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const reveal = (n: Note) => {
+    activeNote.value = n.id;
+    viewRef.current?.reveal(n);
+  };
+
   const preset = ZOOMS.some(([v]) => v === scaleOf(doc)) ? scaleOf(doc) : 'custom';
 
   return (
-    <div class={`reader mode-${doc.viewMode}${fullscreen.value ? ' is-fullscreen' : ''}`}>
-      <div class="toolbar" role="toolbar" aria-label="Document">
+    <div class={`reader mode-${doc.viewMode}${fullscreen.value ? ' is-fullscreen' : ''}`} onPointerMove={onPointerMove}>
+      <div ref={chromeRef} class={`toolbar${revealed.value ? ' revealed' : ''}`} role="toolbar" aria-label="Document">
         <button onClick={openFromDialog}>Open</button>
         <span class="title" title={doc.path}>
           {doc.name}
@@ -268,16 +320,20 @@ function DocumentView({ open }: { open: Session }) {
           <button onClick={() => void printDocument()}>Print</button>
         </span>
         <span class="group">
-          <button aria-pressed={tool.value === 'highlight'} onPointerDown={(e) => e.preventDefault()} onClick={toggleHighlightTool}>
+          <button disabled={!open.ready} aria-pressed={tool.value === 'highlight'} onPointerDown={(e) => e.preventDefault()} onClick={toggleHighlightTool}>
             Annotate
           </button>
-          {tool.value === 'highlight' && <Swatches />}
-          <button aria-pressed={tool.value === 'comment'} onClick={() => (tool.value = tool.value === 'comment' ? 'none' : 'comment')}>
-            Comment
+          <Swatches disabled={!open.ready} onPick={pickPen} pressed={(c) => tool.value === 'highlight' && color.value === c} />
+          <button disabled={!open.ready} aria-pressed={tool.value === 'comment'} onClick={() => (tool.value = tool.value === 'comment' ? 'none' : 'comment')}>
+            Add comment
           </button>
-          <button aria-pressed={panelOpen.value} onClick={() => (panelOpen.value = !panelOpen.value)}>
-            Notes
-          </button>
+        </span>
+        <span class="group">
+          {(['notes', 'comments'] as const).map((id) => (
+            <button aria-pressed={panel.value === id} onClick={() => (panel.value = panel.value === id ? null : id)}>
+              {id === 'notes' ? 'Notes' : 'Comments'}
+            </button>
+          ))}
         </span>
 
         <span class="group">
@@ -372,16 +428,21 @@ function DocumentView({ open }: { open: Session }) {
               style={{ left: `${selectionMenu.value.x}px`, top: `${selectionMenu.value.y}px` }}
               onPointerDown={(e) => e.preventDefault()}
             >
-              <Swatches onPick={() => markSelection('highlight')} />
+              <Swatches
+                pressed={(c) => color.value === c}
+                onPick={(c) => {
+                  setColor(c);
+                  markSelection('highlight');
+                }}
+              />
               <button onClick={() => markSelection('quote')}>Quote to note</button>
               <button onClick={() => markSelection('comment')}>Comment</button>
             </div>
           )}
           {tool.value === 'comment' && <p class="tool-hint" role="status">Click on a page to place the comment.</p>}
         </div>
-        {panelOpen.value && (
-          <NotePanel onReveal={(n) => { activeNote.value = n.id; viewRef.current?.reveal(n); }} onQuote={quoteSelection} onCommentHere={() => void commentHere()} />
-        )}
+        {panel.value === 'notes' && <NotesPanel ready={open.ready} onReveal={reveal} onQuote={quoteSelection} />}
+        {panel.value === 'comments' && <CommentsPanel ready={open.ready} onReveal={reveal} onCommentHere={() => void commentHere()} />}
       </div>
     </div>
   );

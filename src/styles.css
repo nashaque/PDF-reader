@@ -72,7 +72,10 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 /* Margins go outside the measured box, so "page width" fits without scrolling. */
 .mode-reader .viewer-container { inset: 0 clamp(0px, 4vw, 64px); }
 .pdfViewer .page { box-shadow: 0 1px 6px rgb(0 0 0 / 0.25); }
-.is-fullscreen .toolbar .title { visibility: hidden; }
+/* Full screen is only the page: the bar slides in over it when asked for. */
+.reader.is-fullscreen { position: relative; overflow: hidden; }
+.is-fullscreen > .toolbar { position: absolute; inset: 0 0 auto; z-index: 8; translate: 0 -100%; }
+.is-fullscreen > .toolbar.revealed, .is-fullscreen > .toolbar:has(:focus-visible) { translate: none; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); }
 
 .modal { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); max-width: min(440px, 92vw); padding: 16px; }
 .modal::backdrop { background: rgb(0 0 0 / 0.45); }
@@ -95,9 +98,11 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 .selection-menu { position: absolute; z-index: 5; display: flex; gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
 .tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
 
-.panel { width: 320px; flex: none; overflow: auto; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
+.panel { width: 320px; flex: none; overflow: auto; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; }
 .panel h2 { font-size: 1rem; margin: 0; }
+.panel h3 { font-size: 0.9rem; margin: 10px 0 6px; }
+.panel .pad { width: 100%; flex: 1 0 45%; min-height: 160px; resize: vertical; }
 .panel-actions { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
 .panel ul { list-style: none; margin: 0; padding: 0; }
 .note { border: 1px solid var(--border); border-left: 6px solid; border-radius: 6px; padding: 6px; margin-bottom: 8px; }
@@ -110,6 +115,8 @@ button[aria-pressed='true'], button.primary, [aria-current='page'] {
 @media (max-width: 760px) {
   .panel { position: absolute; inset: 0 0 0 auto; width: min(320px, 92%); z-index: 6; box-shadow: -4px 0 16px rgb(0 0 0 / 0.3); }
   .toolbar .title { flex-basis: 100%; }
+  /* Little room: the colours appear while the highlighter is on. */
+  .toolbar .swatches:not(:has([aria-pressed='true'])) { display: none; }
 }
 
 @media print {

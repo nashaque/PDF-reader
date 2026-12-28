@@ -34,7 +34,7 @@ export function Merge() {
 
   return (
     <>
-      <p class="hint">Files are joined from top to bottom. Bookmarks and fillable form fields are not carried over.</p>
+      <p class="hint">Files are joined from top to bottom. Bookmarks, fillable form fields and the written notes pad are not carried over.</p>
       <ol class="file-list">
         {files.value.map((file, i) => {
           const name = fileName(file.path);

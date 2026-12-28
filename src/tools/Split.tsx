@@ -41,7 +41,7 @@ export function Split() {
   return (
     <>
       <SourcePicker source={source.value} onPick={(s) => (source.value = s)} />
-      <p class="hint">Bookmarks and fillable form fields are not carried over to the new files.</p>
+      <p class="hint">Bookmarks, fillable form fields and the written notes pad are not carried over to the new files.</p>
       <fieldset>
         <legend>How to split</legend>
         {(

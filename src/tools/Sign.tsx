@@ -169,6 +169,7 @@ export function Sign() {
     <>
       <p class="hint">
         This places a picture of your signature on the page. It is not a certificate-based digital signature.
+        The signed copy keeps the PDF's highlights, comments and written notes pad.
       </p>
       <SourcePicker source={source.value} onPick={(s) => ((source.value = s), (page.value = 1))} />
       <SignaturePad onChange={(s) => (signature.value = s)} />

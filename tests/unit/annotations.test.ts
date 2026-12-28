@@ -104,3 +104,14 @@ describe('selection boxes', () => {
     ]);
   });
 });
+
+describe('the writing pad in the file', () => {
+  it('is written, read back, and removed when emptied', async () => {
+    const blank = await PDFDocument.create();
+    blank.addPage();
+    const written = await writeAnnotations(await blank.save(), [], 'Ideas — ünïcode\nsecond line');
+    expect((await readAnnotations(written.bytes)).pad).toBe('Ideas — ünïcode\nsecond line');
+    const cleared = await writeAnnotations(written.bytes, [], '');
+    expect((await readAnnotations(cleared.bytes)).pad).toBe('');
+  });
+});

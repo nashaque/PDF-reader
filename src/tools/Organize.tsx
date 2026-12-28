@@ -52,8 +52,8 @@ export function Organize() {
       {source.value && (
         <>
           <p class="hint">
-            Drag pages to reorder them, or use the arrow buttons. The original file is not changed. Bookmarks and fillable
-            form fields are not carried over.
+            Drag pages to reorder them, or use the arrow buttons. The original file is not changed. Bookmarks, fillable
+            form fields and the written notes pad are not carried over.
           </p>
           <p class="visually-hidden" role="status">{announce.value}</p>
           <ol class="pages">

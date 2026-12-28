@@ -4,7 +4,7 @@ import { docByPath, newDoc, patchDoc, putDoc, replaceNotes, type DocRecord } fro
 import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
 import { alertUser, choose, confirmAction } from '../ui/dialog';
-import { notes } from './notes';
+import { notes, pad } from './notes';
 import { documentOptions, fingerprintOf, pdfjsLib } from './pdfjs';
 import { exclusive, session, updateDoc, type Session } from './session';
 
@@ -23,13 +23,15 @@ async function newFingerprint(bytes: Uint8Array) {
 }
 
 async function writeNotes(from: string, to: string) {
-  const snapshot = notes.value;
-  const { bytes, skipped } = await pdfTask('writeAnnotations', await platform.readFile(from), snapshot);
+  const snapshot = { notes: notes.value, pad: pad.value };
+  const { bytes, skipped } = await pdfTask('writeAnnotations', await platform.readFile(from), snapshot.notes, snapshot.pad);
   const stamp = await platform.writeFile(to, bytes);
   if (skipped) {
-    await alertUser(`${skipped} notes are on pages this file no longer has. They remain stored in the app.`);
+    await alertUser(`${skipped} highlights or comments are on pages this file no longer has. They remain stored in the app.`);
   }
-  return { stamp, snapshot, skipped, fingerprint: await newFingerprint(bytes) };
+  // Edits made while writing are still unsaved.
+  const unsaved = () => skipped > 0 || notes.value !== snapshot.notes || pad.value !== snapshot.pad;
+  return { stamp, unsaved, fingerprint: await newFingerprint(bytes) };
 }
 
 /** Runs one save at a time, for the document that was open when it was asked. */
@@ -40,6 +42,10 @@ function saveOperation(work: (open: Session) => Promise<boolean>): Promise<boole
   return exclusive(async () => {
     const open = session.value;
     if (open?.doc.id !== asked.doc.id) return false;
+    if (!open.ready) {
+      await alertUser('The notes in this file could not be read, so it was not saved. Open it again.');
+      return false;
+    }
     try {
       return await work(open);
     } catch (error) {
@@ -63,7 +69,7 @@ async function saveInPlace(open: Session): Promise<boolean> {
   const known = open.doc.stamp;
   if (known && (known.size !== current.size || known.modifiedMs !== current.modifiedMs)) {
     const go = await confirmAction(
-      'Another program changed this file since it was opened. Saving keeps those changes and replaces only the highlights and comments made in this app.',
+      'Another program changed this file since it was opened. Saving keeps those changes and replaces only the highlights, comments and notes made in this app.',
       'Save',
     );
     if (!go) return false;
@@ -75,9 +81,8 @@ async function saveInPlace(open: Session): Promise<boolean> {
     );
     if (!go) return false;
   }
-  const { stamp, snapshot, skipped, fingerprint } = await writeNotes(open.doc.path, open.doc.path);
-  // Edits made while writing are still unsaved.
-  updateDoc({ stamp, fingerprint, dirty: skipped > 0 || notes.value !== snapshot });
+  const { stamp, unsaved, fingerprint } = await writeNotes(open.doc.path, open.doc.path);
+  updateDoc({ stamp, fingerprint, dirty: unsaved() });
   return true;
 }
 
@@ -97,7 +102,7 @@ async function saveCopy(open: Session): Promise<boolean> {
     );
     if (!go) return false;
   }
-  const { stamp, snapshot, skipped, fingerprint } = await writeNotes(open.doc.path, path);
+  const { stamp, unsaved, fingerprint } = await writeNotes(open.doc.path, path);
   // The new file takes over; the original keeps what it had on disk.
   const latest = session.value!.doc;
   const doc: DocRecord = {
@@ -111,13 +116,14 @@ async function saveCopy(open: Session): Promise<boolean> {
     lastPage: latest.lastPage,
     openedAt: Date.now(),
     stamp,
+    pad: pad.value,
     // Includes anything typed while the copy was being written.
-    dirty: skipped > 0 || notes.value !== snapshot,
+    dirty: unsaved(),
   };
   await putDoc(doc);
   await replaceNotes(doc.id, notes.value);
   await replaceNotes(open.doc.id, []);
-  await patchDoc(open.doc.id, { dirty: false, stamp: null });
+  await patchDoc(open.doc.id, { dirty: false, stamp: null, pad: '' });
   session.value = { ...session.value!, doc };
   return true;
 }
@@ -130,7 +136,7 @@ export async function mayClose(): Promise<boolean> {
   const open = session.value;
   if (!open?.doc.dirty || open.encrypted) return true;
   const picked = await choose(
-    `${open.doc.name} has highlights or comments that are not yet written into the PDF. They stay in the app either way.`,
+    `${open.doc.name} has notes or highlights that are not yet written into the PDF. They stay in the app either way.`,
     [
       { label: 'Cancel', value: 'cancel' },
       { label: 'Close without saving', value: 'close' },

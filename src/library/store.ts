@@ -59,7 +59,10 @@ async function importNotes(id: string, path: string) {
     const report = await pdfTask('readAnnotations', await platform.readFile(path));
     const doc = await getDoc(id);
     // Leave it alone if it has been opened in the meantime.
-    if (doc && !doc.openedAt) await replaceNotes(id, report.notes);
+    if (doc && !doc.openedAt) {
+      await replaceNotes(id, report.notes);
+      await patchDoc(id, { pad: report.pad });
+    }
   } catch {
     // Unreadable or protected files are still listed.
   }
@@ -127,12 +130,13 @@ export async function forget(docId: string) {
   if (!entry) return;
   const { highlight, comment, quote } = entry.counts;
   const count = highlight + comment + quote;
+  const written = count > 0 || !!entry.doc.pad;
   const warning = entry.doc.dirty
     ? ` Its notes that were never saved into the PDF will be permanently lost.`
-    : count
+    : written
       ? ' Notes saved in the PDF stay there; any kept only in this app are lost.'
       : '';
-  if ((count || entry.doc.dirty) && !(await confirmAction(`Remove ${entry.doc.name} from the library?${warning}`, 'Remove'))) return;
+  if ((written || entry.doc.dirty) && !(await confirmAction(`Remove ${entry.doc.name} from the library?${warning}`, 'Remove'))) return;
   const { closeDocument, session } = await import('../reader/session');
   if (session.value?.doc.id === docId) await closeDocument();
   await removeDoc(docId);

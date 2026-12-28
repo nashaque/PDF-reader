@@ -3,13 +3,15 @@ import { pdfTask } from '../pdf-write/client';
 import { parsePages } from '../pdf-write/ranges';
 import { platform } from '../platform';
 import { alertUser, promptText } from '../ui/dialog';
-import { notes } from './notes';
+import { notes, pad } from './notes';
 import { documentOptions, pdfjsLib } from './pdfjs';
-import { session } from './session';
+import { exclusive, session } from './session';
 
 const DPI = 150;
 
 export async function printDocument() {
+  // Printing before the notes have loaded would leave the highlights off.
+  await exclusive(async () => {});
   const open = session.value;
   if (!open) return;
   const total = open.pdf.numPages;
@@ -27,7 +29,7 @@ export async function printDocument() {
     cleanUp();
     let pdf = open.pdf;
     if (!open.encrypted) {
-      const { bytes } = await pdfTask('writeAnnotations', await platform.readFile(open.doc.path), notes.value);
+      const { bytes } = await pdfTask('writeAnnotations', await platform.readFile(open.doc.path), notes.value, pad.value);
       loadingTask = pdfjsLib.getDocument(documentOptions(bytes));
       pdf = await loadingTask.promise;
     } else if (notes.value.length) {
