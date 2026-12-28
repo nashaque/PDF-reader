@@ -61,3 +61,12 @@ Two review agents found several data-loss paths, all fixed:
 - Different content at a known path, "Locate" pointing at another file, and "Remove" on a document with notes now ask first.
 - Encrypted files, including those that open without a password, are now recognised as such; printing uses the same decoders and fonts as the viewer.
 - Accessibility: keyboard focus survives overlay redraws, categories can be moved without a mouse and are nested lists, and menus close with Escape.
+
+## 2026-12-28: Milestone 6, optimization
+
+Measured on the production web build in headless Chromium on the development container, so treat the numbers as relative.
+
+- **Startup** loads 57 kB: the shell and library only. pdf.js (about 700 kB with the viewer) loads when the reader is first used, pdf-lib (573 kB, in a worker) when a file is opened or a tool runs.
+- **500-page file:** first page text in about 0.85 s; while scrolling, median frame 16.7 ms and 95th percentile 18 ms, with 10 canvases alive.
+- **Changes made:** viewer images are no longer inlined into CSS (230 kB to 177 kB, 42 kB to 23 kB gzipped); the unused JavaScript interpreter for PDF scripting is not shipped; reading the app's annotations now runs alongside pdf.js parsing instead of after it.
+- **Not done:** pdf-lib parses the whole file on each open to find annotations. It is off the main thread, but the notes still wait for it, so very large files will be slower to appear.

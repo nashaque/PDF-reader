@@ -5,5 +5,6 @@ export default defineConfig({
   server: { port: 1420, strictPort: true, watch: { ignored: ['**/src-tauri/**'] } },
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   worker: { format: 'es' },
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  // Keep viewer images as files: inlined they would be 200 kB of blocking CSS.
+  build: { assetsInlineLimit: 0, target: 'es2022', chunkSizeWarningLimit: 900 },
 });

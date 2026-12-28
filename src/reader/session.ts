@@ -1,6 +1,7 @@
 // The document currently open in the reader.
 import { signal } from '@preact/signals';
 import { docByPath, docsByFingerprint, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
+import type { AnnotationReport } from '../pdf-write/annotations';
 import { pdfTask } from '../pdf-write/client';
 import type { Note } from '../pdf-write/types';
 import { fileName, platform } from '../platform';
@@ -51,17 +52,12 @@ async function recordFor(path: string, fingerprint: string): Promise<DocRecord> 
  */
 async function loadNotes(
   doc: DocRecord,
-  bytes: Uint8Array,
-  password: string | undefined,
+  report: AnnotationReport | null,
   encrypted: boolean,
   fileChanged: boolean,
   differentContent: boolean,
 ) {
   const local: Note[] = (await notesFor(doc.id)).map(({ docId: _, ...note }) => note);
-  const report = await pdfTask('readAnnotations', bytes, password ?? (encrypted ? '' : undefined)).catch((error) => {
-    console.warn('Could not read annotations:', error);
-    return null;
-  });
   if (!report) return { notes: local, annotationIds: [], signed: false, dirty: doc.dirty };
 
   // Never discard stored notes just because the file was replaced by a copy
@@ -102,6 +98,8 @@ async function open(path: string): Promise<boolean> {
     const stamp = await platform.statFile(path);
     if (!stamp) throw new Error('The file no longer exists at this location.');
     const bytes = await platform.readFile(path);
+    // Read the app's annotations while pdf.js parses, not after it.
+    const early = pdfTask('readAnnotations', bytes).catch(() => null);
     const { pdf, password } = await loadPdf(bytes);
     abandoned = pdf;
     const encrypted = password !== undefined || (await isEncrypted(pdf));
@@ -114,7 +112,10 @@ async function open(path: string): Promise<boolean> {
     // Only write the fields that opening changes: the library may be editing others.
     if (record.openedAt || (await docByPath(path))) await patchDoc(record.id, { path, name: record.name, openedAt });
     else await putDoc({ ...record, openedAt });
-    const found = await loadNotes(record, bytes, password, encrypted, fileChanged, differentContent);
+    const reading = encrypted
+      ? pdfTask('readAnnotations', bytes, password ?? '').catch(() => null)
+      : early;
+    const found = await loadNotes(record, await reading, encrypted, fileChanged, differentContent);
     const change = {
       fingerprint,
       dirty: found.dirty,

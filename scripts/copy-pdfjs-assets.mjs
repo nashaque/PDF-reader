@@ -5,5 +5,9 @@ import { cpSync, mkdirSync, rmSync } from 'node:fs';
 rmSync('public/pdfjs', { recursive: true, force: true });
 mkdirSync('public/pdfjs', { recursive: true });
 for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
-  cpSync(`node_modules/pdfjs-dist/${dir}`, `public/pdfjs/${dir}`, { recursive: true });
+  cpSync(`node_modules/pdfjs-dist/${dir}`, `public/pdfjs/${dir}`, {
+    recursive: true,
+    // PDF JavaScript is never run, so its interpreter is left out.
+    filter: (source) => !/quickjs/i.test(source),
+  });
 }
