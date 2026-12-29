@@ -82,9 +82,9 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
 /* PDFViewer requires an absolutely positioned scroll container. */
 .viewer-container { position: absolute; inset: 0; overflow: auto; }
 .viewer-container:focus-visible { outline-offset: -3px; }
-/* Margins go outside the measured box, so "page width" fits without scrolling. */
-.mode-reader .viewer-container { inset: 0 clamp(0px, 4vw, 64px); }
-.pdfViewer .page { box-shadow: 0 1px 6px rgb(0 0 0 / 0.25); }
+/* pdf.js sizes a page without its border: counting the border in would shrink
+   the drawing under the text layer, and selections would drift. */
+.pdfViewer .page { box-sizing: content-box; box-shadow: 0 1px 6px rgb(0 0 0 / 0.25); }
 /* Full screen is only the page: the bar slides in over it when asked for. */
 .reader.is-fullscreen { position: relative; overflow: hidden; }
 .is-fullscreen > .toolbar { position: absolute; inset: 0 0 auto; z-index: 8; translate: 0 -100%; }

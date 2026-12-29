@@ -76,8 +76,9 @@ export class PdfView {
       findController,
       annotationMode: pdfjsLib.AnnotationMode.ENABLE_STORAGE,
       annotationEditorMode: pdfjsLib.AnnotationEditorType.DISABLE,
-      // pdf.js's own selection effect makes dragging lag in system webviews.
-      enableSelectionRendering: false,
+      // pdf.js draws the selection as one shape, without the darker patches where
+      // words overlap. Only on Chromium (Windows): it made dragging lag on WebKitGTK.
+      enableSelectionRendering: /Chrome\//.test(navigator.userAgent),
       maxCanvasPixels: MAX_PAGE_PIXELS,
       // Missing from the published types.
       ...({ abortSignal: this.abort.signal } as object),

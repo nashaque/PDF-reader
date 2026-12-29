@@ -72,3 +72,46 @@ test('zooms and finds text', async ({ page }) => {
   await page.getByLabel('Find in document').fill('page 5:');
   await expect(page.getByRole('search').getByRole('status')).toHaveText('1 of 14');
 });
+
+test('the text layer lies exactly over the drawn page', async ({ page }) => {
+  await openFile(page, 'sample');
+  const gap = () =>
+    page.evaluate(() => {
+      const sheet = document.querySelector('.page[data-page-number="1"]')!;
+      const a = sheet.querySelector('canvas')!.getBoundingClientRect();
+      const b = sheet.querySelector('.textLayer')!.getBoundingClientRect();
+      return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
+    });
+  await expect.poll(gap).toBeLessThan(1.5);
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(gap).toBeLessThan(1.5);
+  await page.getByRole('button', { name: 'Book' }).click();
+  await expect.poll(gap).toBeLessThan(1.5);
+});
+
+test('search marks sit on the drawn words and the scrollbar is at the edge', async ({ page }) => {
+  await openFile(page, 'sample');
+  await page.keyboard.press('Control+f');
+  await page.getByRole('searchbox', { name: 'Find in document' }).fill('Line 9 of');
+  const mark = page.locator('.page[data-page-number="1"] .textLayer .highlight').first();
+  await expect(mark).toBeVisible();
+  const off = await page.evaluate(() => {
+    const hit = document.querySelector('.page[data-page-number="1"] .textLayer .highlight')!.getBoundingClientRect();
+    const canvas = document.querySelector<HTMLCanvasElement>('.page[data-page-number="1"] canvas')!;
+    const at = canvas.getBoundingClientRect();
+    const k = canvas.width / at.width;
+    const px = canvas.getContext('2d')!.getImageData((hit.left - at.left) * k, (hit.top - at.top) * k, hit.width * k, hit.height * k);
+    // Where the ink starts and ends inside the mark, top to bottom.
+    const rows = [...Array(px.height).keys()].filter((y) => [...Array(px.width).keys()].some((x) => px.data[(y * px.width + x) * 4] < 128));
+    return { top: rows[0] / px.height, bottom: (px.height - 1 - rows[rows.length - 1]) / px.height };
+  });
+  // The letters are inside the mark, roughly centred, not hanging off one side.
+  expect(off.top).toBeGreaterThan(0.02);
+  expect(off.top).toBeLessThan(0.4);
+  expect(off.bottom).toBeLessThan(0.45);
+
+  const gap = await page.evaluate(
+    () => document.querySelector('.viewport')!.getBoundingClientRect().right - document.querySelector('.viewer-container')!.getBoundingClientRect().right,
+  );
+  expect(gap).toBe(0);
+});
