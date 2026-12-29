@@ -1,13 +1,14 @@
 import 'pdfjs-dist/legacy/web/pdf_viewer.css';
 import { effect, signal, useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { Swatches } from '../notes/shared';
 import { MoreMenu } from '../ui/menu';
 import { showToast } from '../ui/toast';
 import { fullscreen, openInReader, setFullscreen } from '../app';
 import { CommentsPanel } from '../notes/CommentsPanel';
 import { NotesPanel } from '../notes/NotesPanel';
 import { platform } from '../platform';
-import { activeNote, addNote, color, COLORS, insertQuote, notes, pad, panel, setColor } from './notes';
+import { activeNote, addNote, color, insertQuote, notes, pad, panel, setColor } from './notes';
 import { printDocument } from './print';
 import { save, saveAs, saving } from './save';
 import { alertUser } from '../ui/dialog';
@@ -69,30 +70,6 @@ export default function Reader() {
     );
   }
   return <DocumentView key={open.doc.id} open={open} />;
-}
-
-interface SwatchProps {
-  onPick: (color: string) => void;
-  pressed: (color: string) => boolean;
-  disabled?: boolean;
-}
-
-function Swatches({ onPick, pressed, disabled }: SwatchProps) {
-  return (
-    <span class="group swatches" role="group" aria-label="Highlight color">
-      {COLORS.map(([value, name]) => (
-        <button
-          class="swatch"
-          style={{ backgroundColor: value }}
-          aria-label={name}
-          aria-pressed={pressed(value)}
-          disabled={disabled}
-          onPointerDown={(e) => e.preventDefault()}
-          onClick={() => onPick(value)}
-        />
-      ))}
-    </span>
-  );
 }
 
 /** The usual signs: folder, page, open book, marker, floppy disk and so on. */
@@ -358,11 +335,6 @@ function DocumentView({ open }: { open: Session }) {
       if (mod && e.key === '0') return handled(), setScale('auto');
       if (e.key === 'F11') return handled(), void setFullscreen(!fullscreen.value);
       if (e.key === 'Escape') {
-        if (moreOpen.value) {
-          moreOpen.value = false;
-          chromeRef.current?.querySelector<HTMLElement>('.more > button')?.focus();
-          return handled();
-        }
         if (tool.value !== 'none' || selectionMenu.value) {
           setHighlighter(false);
           selectionMenu.value = null;

@@ -95,3 +95,7 @@ Measured on the production web build in headless Chromium on the development con
 ## 2026-12-28 20:20 UTC: One-row icon toolbar
 
 After a design review you asked for the toolbar and three bugs to be fixed, with icons instead of words. The toolbar is now one row from 800 px up, with tooltips; Place comment, continuous scrolling, Save as and Print moved under "⋯". The "Reader" view mode is now "Single", "Annotate" is "Highlight", and only Save is drawn solid. Fixed: the selected-text pop-up running off the edge, the crowded comment card, and misaligned radio buttons. Menu items and panel buttons keep their words.
+
+## 2026-12-29 00:20 UTC: Tidier side panels
+
+Export and "copy without notes pad" moved into a "⋯" menu in the Notes panel header, beside a small quote button, so the writing area starts under the title. Cards show colour swatches instead of a drop-down, and highlight and comment cards now share one layout, with their actions appearing on hover, focus or selection.

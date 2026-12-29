@@ -171,7 +171,8 @@ try {
 
   await step('exports the pad through the native dialog', async () => {
     const out = join(docs, 'pad.md');
-    await press('Export .md');
+    await press('Note actions');
+    await press('Export as .md');
     await fileDialog(out);
     await until('file written', () => existsSync(out));
     if (!readFileSync(out, 'utf8').includes('Line 4 of page 1')) throw new Error('the export lacks the quote');

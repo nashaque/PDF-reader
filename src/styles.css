@@ -116,12 +116,18 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
 .tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
 
 .panel { flex: none; max-width: 70vw; overflow: auto; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); padding: 8px; }
-.panel-head { position: sticky; top: -8px; z-index: 1; display: flex; flex: none; justify-content: space-between; align-items: center; margin: -8px -8px 0; padding: 8px; background: var(--surface); }
+.panel-head { position: sticky; top: -8px; z-index: 2; display: flex; gap: 4px; flex: none; align-items: center; margin: -8px -8px 0; padding: 8px; background: var(--surface); }
 .panel h2 { font-size: 1rem; margin: 0; }
+/* The save state sits under the name, so the buttons never have to wrap. */
+.panel-title { flex: 1; min-width: 0; }
+.panel-head > button, .panel-head .more > button { min-width: 30px; padding: 4px 6px; }
+.panel-head .icon { margin: 0; stroke-linecap: round; }
+.panel .menu { width: 200px; }
+.note .swatch { width: 24px; min-height: 24px; }
 .panel h3 { font-size: 0.9rem; margin: 10px 0 6px; }
 .panel ul, .panel h3, .panel-actions, .pad-foot, .citations { flex: none; }
 .panel .pad { width: 100%; flex: none; resize: none; padding: 14px 16px; background: var(--paper); line-height: 1.6; }
-.save-state { margin-left: auto; margin-right: 6px; font-size: 0.8rem; color: var(--muted); }
+.save-state { display: block; font-size: 0.8rem; color: var(--muted); }
 .resize-x { width: 5px; flex: none; cursor: col-resize; touch-action: none; background: var(--border); }
 .resize-y { height: 9px; flex: none; cursor: row-resize; touch-action: none; border-block: 3px solid var(--surface); background: var(--border); }
 .citations, .pad-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }

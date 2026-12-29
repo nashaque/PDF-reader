@@ -1,3 +1,4 @@
+import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Note } from '../pdf-write/types';
 import { activeNote, editPad, flushPad, notes, pad, padCursor, padPending, removeNote, restoreNote } from '../reader/notes';
@@ -5,15 +6,16 @@ import { citedPages, citationAt, inReadingOrder } from '../reader/pad';
 import { exportPad, saveCleanCopy } from '../reader/save';
 import { session } from '../reader/session';
 import { rememberedSize } from '../ui/drag-size';
+import { MoreMenu } from '../ui/menu';
 import { showToast } from '../ui/toast';
-import { ColorSelect, SidePanel } from './shared';
+import { focusPanelClose, NoteColor, SidePanel } from './shared';
 
 const height = rememberedSize('pad-height', 260, 120, 900);
 
 function deleteHighlight(note: Note) {
   const document_ = session.value?.doc.id;
   removeNote(note.id);
-  document.querySelector<HTMLElement>('.panel-head button')?.focus();
+  focusPanelClose();
   showToast({
     message: 'Highlight deleted.',
     action: { label: 'Undo', run: () => session.value?.doc.id === document_ && restoreNote(note) },
@@ -26,13 +28,15 @@ function Highlight({ note, active, onReveal }: { note: Note; active: boolean; on
     if (active) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [active]);
   return (
-    <li ref={ref} class={`note${active ? ' active' : ''}`} style={{ borderLeftColor: note.color }}>
+    <li ref={ref} class={`note card${active ? ' active' : ''}`} style={{ borderLeftColor: note.color }}>
       <div class="note-head">
         <button onClick={() => onReveal(note)}>Page {note.page}</button>
-        <ColorSelect note={note} />
-        <button aria-label={`Delete highlight on page ${note.page}`} onClick={() => deleteHighlight(note)}>Delete</button>
+        <NoteColor note={note} />
       </div>
       {note.quote && <blockquote>{note.quote}</blockquote>}
+      <div class="card-actions">
+        <button aria-label={`Delete highlight on page ${note.page}`} onClick={() => deleteHighlight(note)}>Delete</button>
+      </div>
     </li>
   );
 }
@@ -54,6 +58,7 @@ interface Props {
 
 export function NotesPanel({ ready, onReveal, onQuote, onPage }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const menu = useSignal(false);
   const highlights = notes.value.filter((n) => n.kind !== 'comment').sort(inReadingOrder);
   const text = pad.value;
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -71,11 +76,25 @@ export function NotesPanel({ ready, onReveal, onQuote, onPage }: Props) {
   };
 
   return (
-    <SidePanel title="Notes" status={saveState()}>
-      <div class="panel-actions">
-        {/* Keeps the text selection while the button is pressed. */}
-        <button disabled={!ready} onPointerDown={(e) => e.preventDefault()} onClick={onQuote}>Quote selection</button>
-      </div>
+    <SidePanel
+      title="Notes"
+      status={saveState()}
+      actions={
+        <>
+          {/* Keeps the text selection while the button is pressed. */}
+          <button class="icon-button" aria-label="Quote selection" title="Quote selection (Q)" disabled={!ready} onPointerDown={(e) => e.preventDefault()} onClick={onQuote}>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 7h5v6c0 3-2 4-4 4M14 7h5v6c0 3-2 4-4 4M5 7v6h5M14 7v6h5" />
+            </svg>
+          </button>
+          <MoreMenu open={menu} label="Note actions">
+            <button disabled={!ready || !text} onClick={() => void exportPad('txt')}>Export as .txt</button>
+            <button disabled={!ready || !text} onClick={() => void exportPad('md')}>Export as .md</button>
+            <button disabled={!ready} onClick={() => void saveCleanCopy()}>Save copy without notes pad</button>
+          </MoreMenu>
+        </>
+      }
+    >
       <textarea
         ref={area}
         class="pad"
@@ -109,11 +128,6 @@ export function NotesPanel({ ready, onReveal, onQuote, onPage }: Props) {
       )}
       <div class="pad-foot">
         <span class="hint">{words} {words === 1 ? 'word' : 'words'} · {text.length} characters</span>
-        <span class="group">
-          <button disabled={!ready || !text} onClick={() => void exportPad('txt')}>Export .txt</button>
-          <button disabled={!ready || !text} onClick={() => void exportPad('md')}>Export .md</button>
-        </span>
-        <button disabled={!ready} onClick={() => void saveCleanCopy()}>Save copy without notes pad</button>
       </div>
       <h3>Highlights ({highlights.length})</h3>
       {highlights.length === 0 && <p class="hint">Select text to highlight or quote it.</p>}

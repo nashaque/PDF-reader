@@ -5,36 +5,64 @@ import { rememberedSize } from '../ui/drag-size';
 
 const width = rememberedSize('panel-width', 320, 260, 640);
 
-export function ColorSelect({ note }: { note: Note }) {
+interface SwatchProps {
+  onPick: (color: string) => void;
+  pressed: (color: string) => boolean;
+  disabled?: boolean;
+  label?: string;
+}
+
+export function Swatches({ onPick, pressed, disabled, label = 'Highlight color' }: SwatchProps) {
   return (
-    <select
-      aria-label={`Color of ${note.kind} on page ${note.page}`}
-      value={note.color}
-      onChange={(e) => editNote(note.id, { color: e.currentTarget.value })}
-    >
+    <span class="group swatches" role="group" aria-label={label}>
       {COLORS.map(([value, name]) => (
-        <option value={value}>{name}</option>
+        <button
+          class="swatch"
+          style={{ backgroundColor: value }}
+          aria-label={name}
+          title={name}
+          aria-pressed={pressed(value)}
+          disabled={disabled}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => onPick(value)}
+        />
       ))}
-    </select>
+    </span>
   );
 }
+
+/** The colour of one highlight or comment. */
+export const NoteColor = ({ note }: { note: Note }) => (
+  <Swatches
+    label={`Color of ${note.kind === 'comment' ? 'comment' : 'highlight'} on page ${note.page}`}
+    pressed={(c) => note.color === c}
+    onPick={(color) => editNote(note.id, { color })}
+  />
+);
+
+export const focusPanelClose = () => document.querySelector<HTMLElement>('.panel-close')?.focus();
 
 interface Props {
   title: string;
   status?: string;
+  /** Buttons beside the close button. */
+  actions?: ComponentChildren;
   children: ComponentChildren;
 }
 
-export function SidePanel({ title, status, children }: Props) {
+export function SidePanel({ title, status, actions, children }: Props) {
   const name = title.split(' ')[0];
   return (
     <>
       <div class="resize-x" {...width.handle('x', -1, `${name} panel width`)} />
       <aside class="panel" aria-label={name} style={{ width: `${width.size.value}px` }}>
         <div class="panel-head">
-          <h2>{title}</h2>
-          {status && <span class="save-state">{status}</span>}
-          <button aria-label={`Close ${name.toLowerCase()} panel`} onClick={() => (panel.value = null)}>×</button>
+          <div class="panel-title">
+            <h2>{title}</h2>
+            {status && <span class="save-state">{status}</span>}
+          </div>
+          {actions}
+          <button class="panel-close" aria-label={`Close ${name.toLowerCase()} panel`} onClick={() => (panel.value = null)}>×</button>
         </div>
         {children}
       </aside>

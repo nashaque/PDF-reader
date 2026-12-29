@@ -29,7 +29,7 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 - **Single view:** continuous scrolling or a page at a time, zoom, find, full screen. The toolbar uses icons (hover for their names); less-used actions are under **⋯**: place a comment, continuous scrolling, Save as, Print.
 - **Book view:** two-page spreads with the cover alone; one page at a time in narrow windows. View mode, zoom and last page are remembered per document.
 - **Highlights:** four colors. Click a color once to use it as a highlighter until you click it again or press Esc.
-- **Notes:** one writing pad per PDF. Select text and press Q to quote it with its page number. Jump to a cited page, export the pad as `.txt` or `.md`, or save a copy of the PDF without it.
+- **Notes:** one writing pad per PDF. Select text and press Q to quote it with its page number. Jump to a cited page. Under **⋯** in the Notes panel, export the pad as `.txt` or `.md`, or save a copy of the PDF without it.
 - **Comments:** kept apart from notes, pinned to a spot or to selected text.
 - **Save** writes highlights and comments into the PDF as standard annotations, so other readers show them, and stores the pad inside the file. **Save as** writes a copy. Unsaved work is kept in the app.
 - **Library:** add files or folders, nested categories, drag documents onto them, search names and notes, filter and sort.
@@ -51,7 +51,7 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 
 ## The notes pad and your privacy
 
-- The pad is stored **inside the PDF** when you save. Other readers do not show it, but **anyone you send the file to can extract it**. Use **Save copy without notes pad** before sharing. That copy keeps highlights and comments, including the text of the passages they mark.
+- The pad is stored **inside the PDF** when you save. Other readers do not show it, but **anyone you send the file to can extract it**. Use **Save copy without notes pad** (under ⋯ in the Notes panel) before sharing. That copy keeps highlights and comments, including the text of the passages they mark.
 - Other PDF editors, and "print to PDF", may silently drop the pad when they rewrite a file. Export it if it matters.
 - Notes made with version 0.1 before this change move into the pad when the file is opened: quotes, and anything typed on a highlight. Comments stay comments. The file itself changes only when you save.
 

@@ -1,29 +1,40 @@
 import type { Signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
 /** A "⋯" button that shows the less-used actions. Choosing one closes it. */
-export function MoreMenu({ open, children }: { open: Signal<boolean>; children: ComponentChildren }) {
+export function MoreMenu({ open, label = 'More actions', children }: { open: Signal<boolean>; label?: string; children: ComponentChildren }) {
   const ref = useRef<HTMLSpanElement>(null);
   const button = () => ref.current!.querySelector('button')!;
 
-  useEffect(() => {
+  // A layout effect, so that Esc works from the moment the menu is on screen.
+  useLayoutEffect(() => {
     if (!open.value) return;
     const outside = (e: Event) => {
       if (!ref.current?.contains(e.target as Node)) open.value = false;
     };
+    // Esc closes the menu before it does anything else, wherever the focus is.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      open.value = false;
+      button().focus();
+    };
+    document.addEventListener('keydown', escape, true);
     // Pressing elsewhere or tabbing away closes it.
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside);
     return () => {
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape, true);
     };
   }, [open.value]);
 
   return (
     <span class="more" ref={ref}>
-      <button aria-label="More actions" title="More actions" aria-expanded={open.value} onClick={() => (open.value = !open.value)}>
+      <button aria-label={label} title={label} aria-expanded={open.value} onClick={() => (open.value = !open.value)}>
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 12h.01M12 12h.01M19 12h.01" />
         </svg>

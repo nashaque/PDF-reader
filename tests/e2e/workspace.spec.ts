@@ -54,9 +54,11 @@ test('citations jump, the draft is kept, and the pad can be exported or left out
       const hit = await (await caches.open('pdfr-files')).match(`/__files__/${encodeURIComponent(path)}`);
       return hit ? await hit.text() : null;
     }, path);
-  await page.getByRole('button', { name: 'Export .md' }).click();
+  await page.getByRole('button', { name: 'Note actions' }).click();
+  await page.getByRole('button', { name: 'Export as .md' }).click();
   await expect.poll(() => stored('/saved/sample-notes.md')).toBe('secret (p. 4)');
 
+  await page.getByRole('button', { name: 'Note actions' }).click();
   await page.getByRole('button', { name: 'Save copy without notes pad' }).click();
   await expect.poll(() => stored('/saved/sample-shared.pdf')).toContain('%PDF');
   expect(await stored('/saved/sample-shared.pdf')).not.toContain('FastReaderPad');
@@ -180,4 +182,29 @@ test('the actions for selected text stay inside a narrow window', async ({ page 
   const box = (await page.getByRole('toolbar', { name: 'Selected text' }).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(700);
+});
+
+test('the note menu closes with Esc and card colours change with a swatch', async ({ page }) => {
+  await openFile(page, 'sample');
+  await page.getByRole('button', { name: /^Notes/ }).click();
+  const more = page.getByRole('button', { name: 'Note actions' });
+  const item = page.getByRole('button', { name: 'Export as .txt' });
+  await page.getByRole('button', { name: 'Highlight', exact: true }).click(); // highlighter on
+  await more.click();
+  await expect(item).toBeDisabled(); // nothing written yet
+  await page.keyboard.press('Escape');
+  await expect(item).toBeHidden();
+  await expect(more).toBeFocused();
+  // That Esc only closed the menu.
+  await expect(page.getByRole('button', { name: 'Highlight', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.evaluate(() => {
+    const line = [...document.querySelectorAll('.page[data-page-number="1"] .textLayer span')].find((s) => s.textContent!.startsWith('Line 3'))!;
+    getSelection()!.selectAllChildren(line);
+    document.querySelector('.viewer-container')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  });
+  const colors = page.getByRole('group', { name: 'Color of highlight on page 1' });
+  await colors.getByRole('button', { name: 'Blue' }).click();
+  await expect(colors.getByRole('button', { name: 'Blue' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.pdfr-layer .mark')).toHaveCSS('background-color', 'rgb(140, 200, 255)');
 });

@@ -3,14 +3,14 @@ import type { Note } from '../pdf-write/types';
 import { activeNote, editNote, freshComment, notes, removeNote } from '../reader/notes';
 import { inReadingOrder } from '../reader/pad';
 import { confirmAction } from '../ui/dialog';
-import { ColorSelect, SidePanel } from './shared';
+import { focusPanelClose, NoteColor, SidePanel } from './shared';
 
 const focusViewer = () => document.querySelector<HTMLElement>('.viewer-container')?.focus({ preventScroll: true });
 
 async function remove(note: Note) {
   if (note.body && !(await confirmAction('Delete this comment and its text?', 'Delete'))) return;
   removeNote(note.id);
-  document.querySelector<HTMLElement>('.panel-head button')?.focus();
+  focusPanelClose();
 }
 
 function Comment({ note, active, onReveal }: { note: Note; active: boolean; onReveal: (n: Note) => void }) {
@@ -44,7 +44,7 @@ function Comment({ note, active, onReveal }: { note: Note; active: boolean; onRe
     <li ref={ref} class={`note card${active ? ' active' : ''}`} style={{ borderLeftColor: note.color }}>
       <div class="note-head">
         <button onClick={() => onReveal(note)}>Page {note.page}</button>
-        <ColorSelect note={note} />
+        <NoteColor note={note} />
       </div>
       {note.quote && <blockquote class="snippet">{note.quote}</blockquote>}
       <textarea
