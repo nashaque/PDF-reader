@@ -13,6 +13,17 @@ struct Pending(Mutex<Vec<String>>);
 
 const MAX_FOLDER_FILES: usize = 5000;
 
+/// Runs disk work off the async threads, so a slow or network drive does not
+/// hold up other requests.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 // Dialog commands are async so that blocking does not happen on the UI thread.
 #[tauri::command]
 async fn pick_pdfs(app: tauri::AppHandle, multiple: bool) -> Vec<String> {
@@ -44,14 +55,18 @@ fn collect_pdfs(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
 }
 
 #[tauri::command]
-async fn pick_folder(app: tauri::AppHandle) -> Vec<String> {
+async fn pick_folder(app: tauri::AppHandle) -> Result<Vec<String>, String> {
     let Some(dir) = app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    let mut found = Vec::new();
-    collect_pdfs(&dir, 8, &mut found);
-    found.sort();
-    app.state::<Access>().grant(found)
+    let found = blocking(move || {
+        let mut found = Vec::new();
+        collect_pdfs(&dir, 8, &mut found);
+        found.sort();
+        Ok(found)
+    })
+    .await?;
+    Ok(app.state::<Access>().grant(found))
 }
 
 #[tauri::command]
@@ -104,7 +119,7 @@ async fn export_text(app: tauri::AppHandle, default_name: String, text: String) 
     let Some(path) = chosen else { return Ok(false) };
     let is_text = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt") || e.eq_ignore_ascii_case("md"));
     let path = if is_text { path } else { unused_text_path(&path) };
-    files::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())?;
+    blocking(move || files::write_atomic(&path, text.as_bytes())).await?;
     Ok(true)
 }
 
@@ -124,19 +139,20 @@ fn unused_text_path(chosen: &Path) -> PathBuf {
 #[tauri::command]
 async fn read_file(path: String, access: State<'_, Access>) -> Result<Response, String> {
     let path = access.check(&path)?;
-    std::fs::read(path).map(Response::new).map_err(|e| e.to_string())
+    blocking(move || std::fs::read(path)).await.map(Response::new)
 }
 
 /// Lets the viewer fetch only the parts of a large file it is about to show.
 #[tauri::command]
 async fn read_range(path: String, offset: u64, length: usize, access: State<'_, Access>) -> Result<Response, String> {
     let path = access.check(&path)?;
-    files::read_range(&path, offset, length).map(Response::new).map_err(|e| e.to_string())
+    blocking(move || files::read_range(&path, offset, length)).await.map(Response::new)
 }
 
 #[tauri::command]
 async fn stat_file(path: String, access: State<'_, Access>) -> Result<Option<files::Stamp>, String> {
-    Ok(files::stamp(&access.check(&path)?))
+    let path = access.check(&path)?;
+    blocking(move || Ok(files::stamp(&path))).await
 }
 
 /// The PDF bytes travel as the raw request body and the path in a header.
@@ -154,8 +170,12 @@ async fn write_file(request: Request<'_>, access: State<'_, Access>) -> Result<f
         .decode_utf8()
         .map_err(|e| e.to_string())?;
     let path = access.check(&decoded)?;
-    files::write_atomic(&path, bytes).map_err(|e| e.to_string())?;
-    files::stamp(&path).ok_or_else(|| "the file disappeared after writing".into())
+    // The bytes are borrowed from the request, so rather than copy a whole PDF to
+    // another thread, this one is handed over to blocking work for the duration.
+    tokio::task::block_in_place(|| {
+        files::write_atomic(&path, bytes).map_err(|e| e.to_string())?;
+        files::stamp(&path).ok_or_else(|| "the file disappeared after writing".into())
+    })
 }
 
 /// `window.print()` does nothing in WebKitGTK, so printing goes through the

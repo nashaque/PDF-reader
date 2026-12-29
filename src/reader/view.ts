@@ -23,6 +23,10 @@ const PRERENDER_BUDGET = 160 << 20;
 const CANVAS_BUDGET = 240 << 20;
 /** Sharpness limit for one page (about 33 MB of bitmap). */
 const MAX_PAGE_PIXELS = 1 << 23;
+/** How long the size must hold still before pages are drawn to fit it. */
+const RESIZE_PAUSE = 100;
+/** Background work waits until scrolling has stopped for this long. */
+const SCROLL_PAUSE = 150;
 
 /** Below this width a two-page spread is too small to read. */
 export const SPREAD_MIN_WIDTH = 720;
@@ -50,6 +54,8 @@ export class PdfView {
   private observer: ResizeObserver;
   private ready = false;
   private lastWheel = 0;
+  private lastScroll = 0;
+  private resizeTimer?: ReturnType<typeof setTimeout>;
   private width: number;
   private pdf: PDFDocumentProxy;
   private notes: Note[] = [];
@@ -111,8 +117,14 @@ export class PdfView {
     this.viewer.setDocument(pdf);
     linkService.setDocument(pdf, null);
 
-    this.observer = new ResizeObserver(() => this.onResize());
+    // Once per pause, not once per frame of a window or panel being dragged:
+    // each new size throws away the pages being drawn.
+    this.observer = new ResizeObserver(() => {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = setTimeout(() => this.onResize(), RESIZE_PAUSE);
+    });
     this.observer.observe(container);
+    container.addEventListener('scroll', () => (this.lastScroll = performance.now()), { passive: true, signal: this.abort.signal });
     container.addEventListener('wheel', (e) => this.onWheel(e), { passive: false, signal: this.abort.signal });
   }
 
@@ -133,7 +145,8 @@ export class PdfView {
 
   private canvasBytes() {
     let bytes = 0;
-    for (const canvas of this.container.querySelectorAll('canvas')) bytes += canvas.width * canvas.height * 4;
+    // A live collection, which the browser keeps: no search of the text layers.
+    for (const canvas of this.container.getElementsByTagName('canvas')) bytes += canvas.width * canvas.height * 4;
     return bytes;
   }
 
@@ -157,14 +170,27 @@ export class PdfView {
 
   /** Learns every page's size, so the scroll bar does not jump in mixed documents. */
   async measurePages() {
+    await this.idle();
     for (let i = 2; i <= Math.min(this.pdf.numPages, 3000); i++) {
       const view = this.viewer.getPageView(i - 1) as unknown as { pdfPage?: unknown; setPdfPage(p: unknown): void };
       if (!view || view.pdfPage) continue;
+      if (this.abort.signal.aborted) return;
       const page = await this.pdf.getPage(i);
       if (this.abort.signal.aborted) return;
       if (!view.pdfPage) view.setPdfPage(page);
-      if (i % 20 === 0) await new Promise((r) => setTimeout(r));
+      if (i % 20 === 0) await this.idle();
     }
+  }
+
+  /** Resolves when the window has time to spare and is not being scrolled. */
+  private async idle() {
+    do {
+      await new Promise<void>((resolve) => {
+        // Not every system webview has requestIdleCallback.
+        if (window.requestIdleCallback) window.requestIdleCallback(() => resolve(), { timeout: 500 });
+        else setTimeout(resolve, 30);
+      });
+    } while (!this.abort.signal.aborted && performance.now() - this.lastScroll < SCROLL_PAUSE);
   }
 
   /** Draws the eye to a note that was just jumped to. */
@@ -379,6 +405,7 @@ export class PdfView {
   destroy() {
     this.abort.abort();
     this.observer.disconnect();
+    clearTimeout(this.resizeTimer);
     this.viewer.setDocument(null as unknown as PDFDocumentProxy);
   }
 }

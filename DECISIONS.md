@@ -106,3 +106,10 @@ Export and "copy without notes pad" moved into a "⋯" menu in the Notes panel h
 - **Selection drawing** by pdf.js is on again for Chromium (Windows), where dragging timed the same either way (median and 95th percentile 16.7 ms on a small page). It stays off on WebKitGTK, where it lagged.
 - **The tab is called "All notes"** so it is not confused with the reader's Notes button.
 - **Markdown** is built from text positions, offline, with no new dependency. Text is taken in the order the file wrote it. Tables and OCR were left out at your choice.
+
+## 2026-12-29: Performance review you asked about
+
+- **Done:** disk reads and writes moved off the async threads; range buffers sized up front; worker results transferred instead of copied; resizing redraws after a 100 ms pause; page measuring waits for idle time and pauses while scrolling; page turns, zooming and search no longer redraw the whole reader (counted: 10 to 0 for ten page turns, 5 to 0 for five zoom steps, 7 to 1 for a five-letter search).
+- **Canvas accounting** uses the browser's live list of canvases. A separate tally was not added: pdf.js discards canvases without telling the app, so it would drift.
+- **No cached file handle.** Ranged reads only happen until the whole file has been read, a few seconds after opening. A held handle could read a replaced file's old contents, and on Windows could get in the way of replacing or moving the PDF. No Defender cost was measured.
+- **`getData()` stays.** It is pdf.js's way of taking in the whole file, after which the disk is not read again. The alternative, keeping our own copy to serve from, would cost that memory for as long as the file is open.

@@ -115,3 +115,23 @@ test('search marks sit on the drawn words and the scrollbar is at the edge', asy
   );
   expect(gap).toBe(0);
 });
+
+test('page and zoom are remembered, separately for each view mode', async ({ page }) => {
+  await openFile(page, 'sample');
+  const number = page.getByLabel(/^Page number/);
+  const zoom = page.getByRole('combobox', { name: 'Zoom level' });
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(zoom).toHaveValue('custom');
+  const chosen = (await zoom.locator('option:checked').textContent())!;
+  await number.fill('4');
+  await number.press('Enter');
+  await page.getByRole('button', { name: 'Book' }).click();
+  await expect(zoom).toHaveValue('page-fit');
+  await page.getByRole('button', { name: 'Single' }).click();
+  await expect(zoom.locator('option:checked')).toHaveText(chosen);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Open sample.pdf' }).click();
+  await expect(number).toHaveValue('4');
+  await expect(zoom.locator('option:checked')).toHaveText(chosen);
+});

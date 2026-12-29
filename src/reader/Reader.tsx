@@ -1,5 +1,5 @@
 import 'pdfjs-dist/legacy/web/pdf_viewer.css';
-import { effect, signal, useSignal } from '@preact/signals';
+import { effect, signal, useComputed, useSignal, type Signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Swatches } from '../notes/shared';
 import { MoreMenu } from '../ui/menu';
@@ -14,11 +14,13 @@ import { save, saveAs, saving } from './save';
 import { alertUser } from '../ui/dialog';
 import type { DocRecord } from '../db/db';
 import type { Note } from '../pdf-write/types';
-import { loading, pageDrawn, session, updateDoc, type Session } from './session';
+import { loading, pageDrawn, remember, session, updateDoc, type Session } from './session';
 import { PdfView } from './view';
 
 const page = signal(1);
 const zoom = signal(1);
+/** The zoom level as stored: a preset name or a number. */
+const zoomSetting = signal('auto');
 const matches = signal({ current: 0, total: 0, notFound: false });
 /** What a click or selection on the page does. */
 const tool = signal<'none' | 'highlight' | 'comment'>('none');
@@ -119,12 +121,139 @@ const scaleOf = (doc: DocRecord) => (doc.viewMode === 'book' ? (doc.bookScale ??
 const scalePatch = (scale: string) =>
   session.value?.doc.viewMode === 'book' ? { bookScale: scale } : { scale };
 
+// Whatever changes while reading lives in these small components, so that only
+// they are redrawn, not the whole toolbar and page area.
+type ViewRef = { readonly current: PdfView | null };
+
+function PageNav({ view, pages }: { view: ViewRef; pages: number }) {
+  return (
+    <span class="group">
+      <button aria-label="Previous page" title="Previous page" onClick={() => view.current?.turn(-1)}>
+        <Icon name="previous" />
+      </button>
+      <input
+        class="page-input"
+        type="number"
+        min={1}
+        max={pages}
+        aria-label={`Page number, of ${pages}`}
+        value={page.value}
+        onChange={(e) => view.current?.goToPage(Number(e.currentTarget.value))}
+      />
+      <span aria-hidden="true">/ {pages}</span>
+      <button aria-label="Next page" title="Next page" onClick={() => view.current?.turn(1)}>
+        <Icon name="next" />
+      </button>
+    </span>
+  );
+}
+
+function ZoomControl({ view, onScale }: { view: ViewRef; onScale: (scale: string) => void }) {
+  const preset = ZOOMS.some(([v]) => v === zoomSetting.value) ? zoomSetting.value : 'custom';
+  return (
+    <span class="group">
+      <button aria-label="Zoom out" title="Zoom out (Ctrl −)" onClick={() => view.current?.zoom(-1)}>
+        <Icon name="zoomOut" />
+      </button>
+      <select aria-label="Zoom level" value={preset} onChange={(e) => onScale(e.currentTarget.value)}>
+        {preset === 'custom' && <option value="custom">{Math.round(zoom.value * 100)}%</option>}
+        {ZOOMS.map(([value, label]) => (
+          <option value={value}>{label}</option>
+        ))}
+      </select>
+      <button aria-label="Zoom in" title="Zoom in (Ctrl +)" onClick={() => view.current?.zoom(1)}>
+        <Icon name="zoomIn" />
+      </button>
+    </span>
+  );
+}
+
+function FindBar({ view, query, onClose }: { view: ViewRef; query: Signal<string>; onClose: () => void }) {
+  return (
+    <form
+      class="findbar"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        view.current?.find(query.value, true);
+      }}
+    >
+      <input
+        id="find-input"
+        type="search"
+        aria-label="Find in document"
+        value={query.value}
+        onInput={(e) => {
+          query.value = e.currentTarget.value;
+          view.current?.find(query.value);
+        }}
+      />
+      <button type="button" aria-label="Previous match" onClick={() => view.current?.find(query.value, true, true)}>↑</button>
+      <button type="submit" aria-label="Next match">↓</button>
+      <span role="status">
+        {!query.value ? '' : matches.value.total ? `${matches.value.current} of ${matches.value.total}` : matches.value.notFound ? 'No matches' : ''}
+      </span>
+      <button type="button" aria-label="Close find" onClick={onClose}>×</button>
+    </form>
+  );
+}
+
+function SelectionMenu({ onMark }: { onMark: (kind: 'highlight' | 'quote' | 'comment') => void }) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const at = selectionMenu.value;
+
+  // Placed once it can be measured, so that it never runs off the page area.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    if (!menu || !at) return;
+    const area = menu.parentElement!;
+    const above = at.above - menu.offsetHeight - 6;
+    menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - menu.offsetWidth - 4))}px`;
+    // Above the line, or below it when there is no room.
+    menu.style.top = `${Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4))}px`;
+  }, [at]);
+
+  if (!at) return null;
+  return (
+    <div ref={menuRef} class="selection-menu" role="toolbar" aria-label="Selected text" onPointerDown={(e) => e.preventDefault()}>
+      <Swatches
+        pressed={(c) => color.value === c}
+        onPick={(c) => {
+          setColor(c);
+          onMark('highlight');
+        }}
+      />
+      <button onClick={() => onMark('quote')}>Quote to note</button>
+      <button onClick={() => onMark('comment')}>Comment on selection</button>
+    </div>
+  );
+}
+
+function EdgeCue({ nearTop }: { nearTop: Signal<boolean> }) {
+  return nearTop.value && !revealed.value ? <div class="edge-cue" aria-hidden="true" /> : null;
+}
+
+/** The reminders that float over the page in full screen. */
+function FullscreenPills({ pages, scrolling, dismissed }: { pages: number; scrolling: Signal<boolean>; dismissed: Signal<boolean> }) {
+  return (
+    <>
+      {tool.value === 'highlight' && !dismissed.value && (
+        <div class="pen-pill">
+          <span class="dot" style={{ backgroundColor: color.value }} />
+          Highlighter on · Esc to stop
+          <button aria-label="Dismiss highlighter reminder" onClick={() => (dismissed.value = true)}>×</button>
+        </div>
+      )}
+      {scrolling.value && <div class="page-pill" aria-hidden="true">{page.value} / {pages}</div>}
+    </>
+  );
+}
+
 function DocumentView({ open }: { open: Session }) {
   const { doc, pdf } = open;
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<PdfView | null>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const findOpen = useSignal(false);
   const moreOpen = useSignal(false);
   const nearTop = useSignal(false);
@@ -143,11 +272,12 @@ function DocumentView({ open }: { open: Session }) {
         onDrawn: pageDrawn,
         onPage: (n) => {
           page.value = n;
-          updateDoc({ lastPage: n });
+          remember({ lastPage: n });
         },
         onScale: (scale, preset) => {
           zoom.value = scale;
-          updateDoc(scalePatch(preset && Number.isNaN(Number(preset)) ? preset : String(scale)));
+          zoomSetting.value = preset && Number.isNaN(Number(preset)) ? preset : String(scale);
+          remember(scalePatch(zoomSetting.value));
         },
         onFindResult: (current, total, notFound) => (matches.value = { current, total, notFound }),
       },
@@ -167,6 +297,8 @@ function DocumentView({ open }: { open: Session }) {
   }, [pdf]);
 
   useEffect(() => {
+    // Each view mode has its own zoom.
+    zoomSetting.value = scaleOf(doc);
     viewRef.current?.update({ viewMode: doc.viewMode, pageFlow: doc.pageFlow, scale: scaleOf(doc) });
   }, [doc.viewMode, doc.pageFlow]);
 
@@ -275,7 +407,6 @@ function DocumentView({ open }: { open: Session }) {
 
   /** In full screen the bar shows while the pointer is at the top edge. */
   const onPointerMove = (e: PointerEvent) => {
-    if (!fullscreen.value) return;
     const height = chromeRef.current?.offsetHeight ?? 0;
     nearTop.value = e.clientY <= 48;
     // The open menu hangs below the bar; moving into it must not hide both.
@@ -302,8 +433,9 @@ function DocumentView({ open }: { open: Session }) {
   };
 
   const setScale = (scale: string) => {
+    zoomSetting.value = scale;
+    remember(scalePatch(scale));
     viewRef.current?.update({ scale });
-    updateDoc(scalePatch(scale));
   };
 
   const showFind = () => {
@@ -362,23 +494,11 @@ function DocumentView({ open }: { open: Session }) {
     viewRef.current?.flash(n.id);
   };
 
-  // Placed once it can be measured, so that it never runs off the page area.
-  useLayoutEffect(() => {
-    const menu = menuRef.current;
-    const at = selectionMenu.value;
-    if (!menu || !at) return;
-    const area = menu.parentElement!;
-    const above = at.above - menu.offsetHeight - 6;
-    menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - menu.offsetWidth - 4))}px`;
-    // Above the line, or below it when there is no room.
-    menu.style.top = `${Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4))}px`;
-  }, [selectionMenu.value]);
-
-  const preset = ZOOMS.some(([v]) => v === scaleOf(doc)) ? scaleOf(doc) : 'custom';
+  const toolbarClass = useComputed(() => `toolbar${revealed.value || moreOpen.value ? ' revealed' : ''}`);
 
   return (
-    <div class={`reader mode-${doc.viewMode}${fullscreen.value ? ' is-fullscreen' : ''}`} onPointerMove={onPointerMove}>
-      <div ref={chromeRef} class={`toolbar${revealed.value || moreOpen.value ? ' revealed' : ''}`} role="toolbar" aria-label="Document">
+    <div class={`reader mode-${doc.viewMode}${fullscreen.value ? ' is-fullscreen' : ''}`} onPointerMove={fullscreen.value ? onPointerMove : undefined}>
+      <div ref={chromeRef} class={toolbarClass} role="toolbar" aria-label="Document">
         <button aria-label="Open" title="Open a PDF" onClick={openFromDialog}>
           <Icon name="open" />
         </button>
@@ -391,39 +511,8 @@ function DocumentView({ open }: { open: Session }) {
           )}
         </span>
 
-        <span class="group">
-          <button aria-label="Previous page" title="Previous page" onClick={() => viewRef.current?.turn(-1)}>
-            <Icon name="previous" />
-          </button>
-          <input
-            class="page-input"
-            type="number"
-            min={1}
-            max={pdf.numPages}
-            aria-label={`Page number, of ${pdf.numPages}`}
-            value={page.value}
-            onChange={(e) => viewRef.current?.goToPage(Number(e.currentTarget.value))}
-          />
-          <span aria-hidden="true">/ {pdf.numPages}</span>
-          <button aria-label="Next page" title="Next page" onClick={() => viewRef.current?.turn(1)}>
-            <Icon name="next" />
-          </button>
-        </span>
-
-        <span class="group">
-          <button aria-label="Zoom out" title="Zoom out (Ctrl −)" onClick={() => viewRef.current?.zoom(-1)}>
-            <Icon name="zoomOut" />
-          </button>
-          <select aria-label="Zoom level" value={preset} onChange={(e) => setScale(e.currentTarget.value)}>
-            {preset === 'custom' && <option value="custom">{Math.round(zoom.value * 100)}%</option>}
-            {ZOOMS.map(([value, label]) => (
-              <option value={value}>{label}</option>
-            ))}
-          </select>
-          <button aria-label="Zoom in" title="Zoom in (Ctrl +)" onClick={() => viewRef.current?.zoom(1)}>
-            <Icon name="zoomIn" />
-          </button>
-        </span>
+        <PageNav view={viewRef} pages={pdf.numPages} />
+        <ZoomControl view={viewRef} onScale={setScale} />
 
         <span class="group" role="group" aria-label="View mode">
           <button aria-label="Single" title="One page at a time across" aria-pressed={doc.viewMode === 'reader'} onClick={() => updateDoc({ viewMode: 'reader' })}>
@@ -485,60 +574,16 @@ function DocumentView({ open }: { open: Session }) {
         </span>
       </div>
 
-      {findOpen.value && (
-        <form
-          class="findbar"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            viewRef.current?.find(query.value, true);
-          }}
-        >
-          <input
-            id="find-input"
-            type="search"
-            aria-label="Find in document"
-            value={query.value}
-            onInput={(e) => {
-              query.value = e.currentTarget.value;
-              viewRef.current?.find(query.value);
-            }}
-          />
-          <button type="button" aria-label="Previous match" onClick={() => viewRef.current?.find(query.value, true, true)}>↑</button>
-          <button type="submit" aria-label="Next match">↓</button>
-          <span role="status">
-            {!query.value ? '' : matches.value.total ? `${matches.value.current} of ${matches.value.total}` : matches.value.notFound ? 'No matches' : ''}
-          </span>
-          <button type="button" aria-label="Close find" onClick={hideFind}>×</button>
-        </form>
-      )}
+      {findOpen.value && <FindBar view={viewRef} query={query} onClose={hideFind} />}
 
-      {fullscreen.value && nearTop.value && !revealed.value && <div class="edge-cue" aria-hidden="true" />}
+      {fullscreen.value && <EdgeCue nearTop={nearTop} />}
 
       <div class="stage">
         <div class={`viewport tool-${tool.value}`}>
           <div ref={containerRef} class="viewer-container" onClick={onPageClick} onPointerUp={onSelectionEnd} onKeyUp={(e) => e.shiftKey && onSelectionEnd()} onScroll={onScroll} tabIndex={0} aria-label={`Pages of ${doc.name}`} role="region">
             <div class="pdfViewer" />
           </div>
-          {selectionMenu.value && (
-            <div
-              ref={menuRef}
-              class="selection-menu"
-              role="toolbar"
-              aria-label="Selected text"
-              onPointerDown={(e) => e.preventDefault()}
-            >
-              <Swatches
-                pressed={(c) => color.value === c}
-                onPick={(c) => {
-                  setColor(c);
-                  markSelection('highlight');
-                }}
-              />
-              <button onClick={() => markSelection('quote')}>Quote to note</button>
-              <button onClick={() => markSelection('comment')}>Comment on selection</button>
-            </div>
-          )}
+          <SelectionMenu onMark={markSelection} />
           {tool.value === 'comment' && <p class="tool-hint" role="status">Click on a page to place the comment.</p>}
           {!open.ready && (
             <div class="status-pill" role="status">
@@ -552,16 +597,7 @@ function DocumentView({ open }: { open: Session }) {
               )}
             </div>
           )}
-          {fullscreen.value && tool.value === 'highlight' && !pillDismissed.value && (
-            <div class="pen-pill">
-              <span class="dot" style={{ backgroundColor: color.value }} />
-              Highlighter on · Esc to stop
-              <button aria-label="Dismiss highlighter reminder" onClick={() => (pillDismissed.value = true)}>×</button>
-            </div>
-          )}
-          {fullscreen.value && scrolling.value && (
-            <div class="page-pill" aria-hidden="true">{page.value} / {pdf.numPages}</div>
-          )}
+          {fullscreen.value && <FullscreenPills pages={pdf.numPages} scrolling={scrolling} dismissed={pillDismissed} />}
         </div>
         {panel.value === 'notes' && <NotesPanel ready={open.ready} onReveal={reveal} onQuote={quoteSelection} onPage={(n) => viewRef.current?.goToPage(n)} />}
         {panel.value === 'comments' && <CommentsPanel ready={open.ready} onReveal={reveal} onCommentHere={() => void commentHere()} />}

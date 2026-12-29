@@ -235,3 +235,14 @@ export function updateDoc(change: Partial<DocRecord>) {
   session.value = { ...current, doc: { ...current.doc, ...change } };
   void patchDoc(current.doc.id, change);
 }
+
+/**
+ * Stores where the reader is without announcing a change: it happens at every
+ * page turn and zoom step, and nothing on screen reads it from here.
+ */
+export function remember(change: Partial<Pick<DocRecord, 'lastPage' | 'scale' | 'bookScale'>>) {
+  const current = session.value;
+  if (!current) return;
+  Object.assign(current.doc, change);
+  void patchDoc(current.doc.id, change);
+}

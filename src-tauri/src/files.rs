@@ -36,8 +36,10 @@ const MAX_RANGE: u64 = 16 << 20;
 pub fn read_range(path: &Path, offset: u64, length: usize) -> io::Result<Vec<u8>> {
     let mut file = fs::File::open(path)?;
     file.seek(SeekFrom::Start(offset))?;
-    let mut bytes = Vec::new();
-    file.take((length as u64).min(MAX_RANGE)).read_to_end(&mut bytes)?;
+    let cap = (length as u64).min(MAX_RANGE);
+    // Sized once, rather than grown and copied while a large chunk is read.
+    let mut bytes = Vec::with_capacity(cap as usize);
+    file.take(cap).read_to_end(&mut bytes)?;
     Ok(bytes)
 }
 
