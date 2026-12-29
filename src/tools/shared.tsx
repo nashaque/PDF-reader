@@ -43,7 +43,7 @@ export function Result() {
   const done = result.value;
   return (
     <p role="status" class="result">
-      {busy.value ? 'Working…' : done?.message}
+      {busy.value ? (done?.message ?? 'Working…') : done?.message}
       {!busy.value && done?.path && <button onClick={() => void openInReader(done.path!)}>Open result</button>}
     </p>
   );

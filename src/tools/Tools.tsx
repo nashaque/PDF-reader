@@ -1,4 +1,5 @@
 import { useSignal } from '@preact/signals';
+import { Markdown } from './Markdown';
 import { Merge } from './Merge';
 import { Organize } from './Organize';
 import { busy, Result, result } from './shared';
@@ -10,6 +11,7 @@ const TOOLS = [
   ['split', 'Split', Split],
   ['organize', 'Organize pages', Organize],
   ['sign', 'Sign', Sign],
+  ['markdown', 'To Markdown', Markdown],
 ] as const;
 
 export default function Tools() {

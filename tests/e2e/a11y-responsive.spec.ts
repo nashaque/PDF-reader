@@ -39,7 +39,12 @@ for (const size of SIZES) {
     await page.getByRole('button', { name: /^Comments/ }).click();
     expect(await clipped(page)).toEqual([]);
     await page.getByRole('button', { name: 'Close comments panel' }).click();
+    await page.getByRole('button', { name: 'All notes' }).click();
+    await page.getByRole('searchbox', { name: 'Search all notes' }).waitFor();
+    expect(await clipped(page)).toEqual([]);
     await page.getByRole('button', { name: 'Tools' }).click();
+    expect(await clipped(page)).toEqual([]);
+    await page.getByRole('button', { name: 'To Markdown' }).click();
     expect(await clipped(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
@@ -74,8 +79,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'OK', exact: true }).click();
     await page.getByLabel('Categories of sample.pdf').click();
     expect(await scan(page), 'library').toEqual([]);
+    await page.getByRole('button', { name: 'All notes' }).click();
+    await page.getByRole('region', { name: 'sample.pdf' }).waitFor();
+    expect(await scan(page), 'all notes').toEqual([]);
     await page.getByRole('button', { name: 'Tools' }).click();
-    for (const tool of ['Merge', 'Split', 'Organize pages', 'Sign']) {
+    for (const tool of ['Merge', 'Split', 'Organize pages', 'Sign', 'To Markdown']) {
       await page.getByRole('navigation', { name: 'Document tools' }).getByRole('button', { name: tool }).click();
       expect(await scan(page), tool).toEqual([]);
     }
