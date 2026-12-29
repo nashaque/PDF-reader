@@ -1,17 +1,17 @@
 # Test report
 
-Date: 2026-12-28 (UTC). Test machine: Ubuntu 24.04 container, no physical display.
+Date: 2026-12-29 (UTC). Test machine: Ubuntu 24.04 container, no physical display.
 
 ## Summary
 
 | Suite | Result |
 |---|---|
-| Unit tests (Vitest) | 34 passed |
+| Unit tests (Vitest) | 37 passed |
 | Rust tests | 3 passed |
-| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 39 passed |
-| Real desktop app on Linux (release build, WebKitGTK, under Xvfb) | 19 passed |
+| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 43 passed |
+| Real desktop app on Linux (release build, WebKitGTK, under Xvfb) | 21 passed |
 | GitHub Actions | See the pull request's checks |
-| Running on Windows | **Not tested** |
+| Running on Windows | **Not tested by the author** |
 
 "Browser" below means the UI running in Chromium with browser storage in place of the file system. "Desktop" means the real Linux app, driven through WebDriver, with native dialogs operated by `xdotool`.
 
@@ -42,8 +42,22 @@ Date: 2026-12-28 (UTC). Test machine: Ubuntu 24.04 container, no physical displa
 | Closing with unsaved notes asks first | Pass (desktop, Cancel path) |
 | Accessibility scan (axe, WCAG 2.1 A and AA rules), light and dark | No violations found (browser; the pdf.js text layer is excluded) |
 
+## Added on 2026-12-29
+
+| Item | Result | How it was checked |
+|---|---|---|
+| Selection layer lies on the drawn page | Pass | Browser: was 18 px off before the fix; checked at two zoom levels and in book view |
+| Search mark sits on the word | Pass | Browser; justified, widely spaced text checked by eye in a screenshot |
+| No gap beside the scrollbar | Pass | Browser |
+| All notes: list, search, open at page, export | Pass | Browser; listing and export also on desktop |
+| PDF to Markdown | Pass on simple layouts | Unit, browser and desktop on generated files. Not tried on complex real documents |
+| Selection drag speed with pdf.js drawing | No difference | Chromium, small page: 16.7 ms median and 95th percentile both ways. Not timed on Windows hardware |
+
+The desktop test needs a D-Bus session (`dbus-run-session -- xvfb-run -a npm run test:desktop`) on machines without one, or the single-window check fails.
+
 ## Found during testing and fixed
 
+- Selected text and search marks drifted right and down from the letters, because the app's box-sizing rule shrank the drawn page.
 - Highlights and comments were not drawn, because pdf.js 6 removed a method the overlay used.
 - The active highlight hid the text under it.
 - Print did nothing in the desktop app, although the browser test passed: `window.print()` is silently ignored by WebKitGTK.

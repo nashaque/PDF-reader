@@ -179,6 +179,29 @@ try {
     await press('Close notes panel');
   });
 
+  await step('All notes lists them and exports through the native dialog', async () => {
+    await press('All notes');
+    await until('the note listed', async () => (await text('.all-notes')).includes('Line 4 of page 1'));
+    const out = join(docs, 'all.md');
+    await press('Export all as .md');
+    await fileDialog(out);
+    await until('file written', () => existsSync(out));
+    if (!readFileSync(out, 'utf8').includes('# sample.pdf')) throw new Error('the export lacks the document');
+    await screenshot('all-notes');
+  });
+
+  await step('saves the open PDF as Markdown', async () => {
+    await press('Tools');
+    await press('To Markdown');
+    await press('Use sample.pdf');
+    const out = join(docs, 'sample.md');
+    await press('Save as Markdown');
+    await fileDialog(out);
+    await until('file written', () => existsSync(out));
+    if (!readFileSync(out, 'utf8').includes('# sample page 1')) throw new Error('the Markdown lacks the heading');
+    await press('Reader');
+  });
+
   await step('full screen hides the top bar, then brings it back', async () => {
     const bottom = () => js(`return document.querySelector('.reader > .toolbar').getBoundingClientRect().bottom`);
     await press('Full screen');

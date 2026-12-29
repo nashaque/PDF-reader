@@ -48,5 +48,13 @@ test('the All notes tab lists, searches, exports and opens at the page', async (
 
   await doc.getByRole('button', { name: /Comment · p\. 3/ }).click();
   await expect(number).toHaveValue('3');
+
+  // The same from a fresh start, with no document open.
+  await number.fill('1');
+  await number.press('Enter');
+  await page.reload();
+  await tabs.getByRole('button', { name: 'All notes' }).click();
+  await page.getByRole('button', { name: /Comment · p\. 3/ }).click();
+  await expect(number).toHaveValue('3');
   expect(errors).toEqual([]);
 });

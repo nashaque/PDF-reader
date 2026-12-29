@@ -99,3 +99,10 @@ After a design review you asked for the toolbar and three bugs to be fixed, with
 ## 2026-12-29 00:20 UTC: Tidier side panels
 
 Export and "copy without notes pad" moved into a "⋯" menu in the Notes panel header, beside a small quote button, so the writing area starts under the title. Cards show colour swatches instead of a drop-down, and highlight and comment cards now share one layout, with their actions appearing on hover, focus or selection.
+
+## 2026-12-29: Alignment, All notes, PDF to Markdown
+
+- **Selection and search drift** came from this app's own `box-sizing: border-box` rule reaching pdf.js pages: the drawn page was 18px smaller than the text layer over it.
+- **Selection drawing** by pdf.js is on again for Chromium (Windows), where dragging timed the same either way (median and 95th percentile 16.7 ms on a small page). It stays off on WebKitGTK, where it lagged.
+- **The tab is called "All notes"** so it is not confused with the reader's Notes button.
+- **Markdown** is built from text positions, offline, with no new dependency. Text is taken in the order the file wrote it. Tables and OCR were left out at your choice.

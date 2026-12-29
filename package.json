@@ -1,6 +1,6 @@
 {
   "name": "fast-reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lightweight desktop PDF reader with annotation and organization",
   "scripts": {
     "assets": "node scripts/copy-pdfjs-assets.mjs",

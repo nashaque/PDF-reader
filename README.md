@@ -32,8 +32,9 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 - **Notes:** one writing pad per PDF. Select text and press Q to quote it with its page number. Jump to a cited page. Under **⋯** in the Notes panel, export the pad as `.txt` or `.md`, or save a copy of the PDF without it.
 - **Comments:** kept apart from notes, pinned to a spot or to selected text.
 - **Save** writes highlights and comments into the PDF as standard annotations, so other readers show them, and stores the pad inside the file. **Save as** writes a copy. Unsaved work is kept in the app.
+- **All notes:** every document's written notes, highlights and comments on one screen, searchable. Click an entry to open the PDF at that page. Export one document or all of them as `.md` or `.txt`.
 - **Library:** add files or folders, nested categories, drag documents onto them, search names and notes, filter and sort.
-- **Tools:** merge, split or extract pages, reorder, rotate and delete pages, and place a drawn or typed signature.
+- **Tools:** merge, split or extract pages, reorder, rotate and delete pages, place a drawn or typed signature, and save a PDF's text as Markdown.
 
 ## Keyboard
 
@@ -66,6 +67,8 @@ The Linux package replaces the old one, and your library and notes carry over. O
 - The signature is a picture, not a certificate-based digital signature. Saving or using tools on a digitally signed PDF invalidates its signature (you are warned).
 - Merge, split and page editing drop bookmarks and fillable form structure.
 - Library search does not look inside the text of documents.
+- All notes covers documents you have opened or added to the library.
+- To Markdown judges headings, paragraphs and lists from the layout. Tables come out as plain lines, images and scanned pages are not converted, several columns may come out in the wrong order, and a hyphenated word split across lines loses its hyphen.
 - The library records where files are. If you move one, use **Locate…**.
 - Printing renders pages as images at 150 dpi.
 - Selecting text needs a mouse or touch; there is no caret browsing.
