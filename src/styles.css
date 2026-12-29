@@ -187,6 +187,19 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
   @page { margin: 0; }
 }
 
+.all-notes { flex: 1; overflow: auto; padding: 12px; }
+.all-notes > * { max-width: 800px; margin-inline: auto; }
+.all-notes-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.all-notes-bar input { flex: 1 1 220px; min-width: 0; }
+.all-notes section { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-block: 12px; }
+.all-notes-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.all-notes h2 { flex: 1; margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.all-notes .written { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+.all-notes ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.all-notes .entry { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; border-left-width: 6px; margin-bottom: 6px; overflow-wrap: anywhere; }
+.all-notes .where { color: var(--muted); font-size: 0.8rem; }
+.all-notes .body { white-space: pre-wrap; }
+
 .library { flex: 1; min-height: 0; display: flex; }
 .categories { width: 240px; flex: none; overflow: auto; padding: 8px; background: var(--surface); border-right: 1px solid var(--border); }
 .categories ul { list-style: none; margin: 0 0 8px; padding: 0; }

@@ -42,3 +42,36 @@ export const citationAt = (text: string, at: number) =>
   [...text.matchAll(CITATION)]
     .filter((m) => at >= m.index && at <= m.index + m[0].length)
     .map((m) => Number(m[1]))[0];
+
+export interface NotedDocument {
+  name: string;
+  pad: string;
+  notes: Note[];
+}
+
+/** Notes as a file to keep: Markdown, or the same laid out as plain text. */
+export function notesDocument(documents: NotedDocument[], format: 'md' | 'txt') {
+  const md = format === 'md';
+  const heading = (level: number, text: string) => (md ? `${'#'.repeat(level)} ${text}` : level === 1 ? `${text}\n${'='.repeat(text.length)}` : `${text}:`);
+  return documents
+    .map(({ name, pad, notes }) => {
+      const sorted = [...notes].sort(inReadingOrder);
+      const highlights = sorted.filter((n) => n.kind !== 'comment');
+      const comments = sorted.filter((n) => n.kind === 'comment');
+      const parts = [heading(1, name)];
+      if (pad.trim()) parts.push(heading(2, 'Notes'), pad.trim());
+      if (highlights.length) {
+        parts.push(heading(2, 'Highlights'), highlights.map((n) => `- ${quoteBlock(n.quote, n.page)}`).join('\n'));
+      }
+      if (comments.length) {
+        const item = (n: Note) =>
+          [`- p. ${n.page}: ${n.body.trim().replace(/\n/g, '\n  ')}`.trimEnd(), n.quote && `  ${md ? '> ' : ''}“${n.quote}”`]
+            .filter(Boolean)
+            .join('\n');
+        parts.push(heading(2, 'Comments'), comments.map(item).join('\n'));
+      }
+      return parts.join('\n\n');
+    })
+    .join(md ? '\n\n---\n\n' : '\n\n\n')
+    .concat('\n');
+}

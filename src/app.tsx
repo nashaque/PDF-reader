@@ -4,10 +4,11 @@ import { platform } from './platform';
 import { DialogHost } from './ui/dialog';
 import { ToastHost } from './ui/toast';
 
-export type Route = 'library' | 'reader' | 'tools';
+export type Route = 'library' | 'notes' | 'reader' | 'tools';
 export const route = signal<Route>('library');
 
 const Library = lazy(() => import('./library/Library'));
+const AllNotes = lazy(() => import('./notes/AllNotes'));
 const Reader = lazy(() => import('./reader/Reader'));
 const Tools = lazy(() => import('./tools/Tools'));
 
@@ -18,13 +19,17 @@ export async function setFullscreen(on: boolean) {
   await platform.setFullscreen(on);
 }
 
-export async function openInReader(path: string) {
-  const { openDocument } = await import('./reader/session');
-  if (await openDocument(path)) route.value = 'reader';
+export async function openInReader(path: string, page?: number) {
+  const { openDocument, updateDoc } = await import('./reader/session');
+  if (!(await openDocument(path))) return;
+  // The reader starts at the last page read, so that is how to send it somewhere.
+  if (page) updateDoc({ lastPage: page });
+  route.value = 'reader';
 }
 
 const TABS: [Route, string][] = [
   ['library', 'Library'],
+  ['notes', 'All notes'],
   ['reader', 'Reader'],
   ['tools', 'Tools'],
 ];
@@ -44,6 +49,7 @@ export function App() {
       )}
       <main>
           {current === 'library' && <Library />}
+          {current === 'notes' && <AllNotes />}
           {current === 'reader' && <Reader />}
           {current === 'tools' && <Tools />}
       </main>
