@@ -40,11 +40,11 @@ function Row({ entry, onDetails, onTag }: { entry: Entry; onDetails: () => void;
     >
       <div class="doc-main">
         <h3>
-          {doc.name}
+          {about?.title || doc.name}
           {doc.dirty && <span class="badge">unsaved</span>}
           {missing && <span class="badge warn">file missing</span>}
         </h3>
-        {about?.title && <p class="doc-title">{about.title}</p>}
+        {about?.title && <p class="file-name">{doc.name}</p>}
         {byline && <p class="byline">{byline}</p>}
         <p class="hint path">{doc.path}</p>
         <p class="summary">{summary(entry)}</p>
@@ -171,7 +171,7 @@ export default function Library() {
           <select aria-label="Sort by" value={sort.value} onChange={(e) => (sort.value = e.currentTarget.value as Sort)}>
             <option value="recent">Recently used</option>
             <option value="added">Recently added</option>
-            <option value="name">Name</option>
+            <option value="name">Title</option>
             <option value="author">Author</option>
             <option value="year">Year, newest first</option>
           </select>

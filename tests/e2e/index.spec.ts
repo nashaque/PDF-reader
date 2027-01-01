@@ -20,6 +20,10 @@ test('fills in details from the files and keeps what is typed', async ({ page })
   await page.getByRole('button', { name: 'Fill in details (2)' }).click();
   await expect(doc(page, 'paper.pdf')).toContainText('On Lazy Dogs');
   await expect(doc(page, 'paper.pdf')).toContainText('Ada Fox; Ben Hound · 2021');
+  // The title leads; without one, the file's name does.
+  await expect(page.getByRole('heading', { name: 'On Lazy Dogs' })).toBeVisible();
+  await expect(doc(page, 'paper.pdf').locator('.file-name')).toHaveText('paper.pdf');
+  await expect(page.getByRole('heading', { name: 'second.pdf' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Fill in details/ })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Details of paper.pdf' }).click();

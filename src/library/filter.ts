@@ -114,7 +114,10 @@ export function filterEntries(entries: Entry[], categories: Category[], query: Q
     return words.every((w) => haystack.includes(w) || noteText.includes(w));
   };
 
-  const byName = (a: Entry, b: Entry) => a.doc.name.localeCompare(b.doc.name, undefined, { numeric: true });
+  /** What the list shows at the top of each entry. */
+  const heading = (e: Entry) => e.doc.details?.title || e.doc.name;
+  const byName = (a: Entry, b: Entry) =>
+    heading(a).localeCompare(heading(b), undefined, { numeric: true }) || a.doc.name.localeCompare(b.doc.name, undefined, { numeric: true });
   /** Those without an author or a year go last. */
   const without = (x?: string, y?: string) => Number(!x) - Number(!y);
   const compare: Record<Sort, (a: Entry, b: Entry) => number> = {

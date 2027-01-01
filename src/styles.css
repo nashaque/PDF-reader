@@ -120,6 +120,9 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
 .tool-comment .viewer-container { cursor: crosshair; }
 .tool-comment .textLayer { pointer-events: none; }
 .selection-menu { position: absolute; z-index: 5; display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100% - 8px); gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
+.selection-menu button:not(.swatch) { min-width: 32px; padding: 4px 6px; }
+.selection-menu .menu button { padding: 4px 10px; }
+.selection-menu button > .icon:only-child { margin: 0; }
 .tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
 
 .side-panel { flex: none; max-width: 70vw; display: flex; flex-direction: column; background: var(--surface); }
@@ -262,7 +265,7 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
 .doc-main { flex: 1 1 260px; min-width: 0; }
 .doc h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 .doc p { margin: 2px 0; }
-.doc .doc-title { font-weight: 600; overflow-wrap: anywhere; }
+.doc .file-name { font-size: 0.85rem; overflow-wrap: anywhere; }
 .doc .byline { overflow-wrap: anywhere; }
 .tag { min-height: 0; padding: 1px 8px; border-radius: 999px; font-size: 0.85rem; }
 .details { width: min(480px, 92vw); }

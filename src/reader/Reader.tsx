@@ -97,6 +97,8 @@ export default function Reader() {
 
 /** The usual signs: folder, page, open book, marker, floppy disk and so on. */
 const ICONS = {
+  quote: 'M10 7H5v5h5V7zM10 12c0 3-1.5 4.5-4 5M19 7h-5v5h5V7zM19 12c0 3-1.5 4.5-4 5',
+  ask: 'M11 4l1.8 4.7 4.7 1.8-4.7 1.8L11 17l-1.8-4.7-4.7-1.8 4.7-1.8zM18.5 15v5M16 17.5h5',
   open: 'M3 6h6l2 2h10v11H3z',
   previous: 'M14 6l-6 6 6 6',
   next: 'M10 6l6 6-6 6',
@@ -105,7 +107,7 @@ const ICONS = {
   sidebar: 'M3 4h18v16H3zM9 4v16M5 8h2M5 12h2',
   reader: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
   grid: 'M4 3h7v8H4zM13 3h7v8h-7zM4 13h7v8H4zM13 13h7v8h-7z',
-  book: 'M12 6c-2-1.5-5-2-9-1.5v14c4-.5 7 0 9 1.500 2-1.500 5-2 9-1.500v-14c-4-.5-7 0-9 1.500zM12 6v14',
+  book: 'M12 6c-2-1.5-5-2-9-1.5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5v-14c-4-.5-7 0-9 1.5zM12 6v14',
   highlight: 'M9 11l5-7 6 4-5 7zM9 11l-2 5 3 2 5-3M7 16l-3 3h5l1-1M4 22h16',
   save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-6h10v6',
   notes: 'M5 3h9l5 5v13H5zM14 3v5h5M8 13h8M8 17h5',
@@ -283,6 +285,7 @@ function SelectionMenu({ onMark, onAsk }: { onMark: (kind: 'highlight' | 'quote'
   useEffect(() => void (others.value = false), [at]);
 
   if (!at) return null;
+  const askLabel = `Ask ${SITES.find(([id]) => id === askSite.value)![1]}`;
   return (
     <div ref={menuRef} class="selection-menu" role="toolbar" aria-label="Selected text" onPointerDown={(e) => e.preventDefault()}>
       <Swatches
@@ -292,11 +295,17 @@ function SelectionMenu({ onMark, onAsk }: { onMark: (kind: 'highlight' | 'quote'
           onMark('highlight');
         }}
       />
-      <button onClick={() => onMark('quote')}>Quote to note</button>
-      <button onClick={() => onMark('comment')}>Comment on selection</button>
+      <button aria-label="Quote to note" title="Quote to note (Q)" onClick={() => onMark('quote')}>
+        <Icon name="quote" />
+      </button>
+      <button aria-label="Comment on selection" title="Comment on selection" onClick={() => onMark('comment')}>
+        <Icon name="comments" />
+      </button>
       {askEnabled.value && (
         <span class="group">
-          <button title="Opens in your browser" onClick={() => onAsk(askSite.value)}>Ask {SITES.find(([id]) => id === askSite.value)![1]}</button>
+          <button aria-label={askLabel} title={`${askLabel} (opens in your browser)`} onClick={() => onAsk(askSite.value)}>
+            <Icon name="ask" />
+          </button>
           <MoreMenu open={others} label="Ask another" face="▾">
             {SITES.map(([id, name]) => (
               <button key={id} onClick={() => onAsk(id)}>Ask {name}</button>
