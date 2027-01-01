@@ -68,6 +68,17 @@ test('highlights, the writing pad and comments persist across a reload', async (
   await expect(page.locator('.panel blockquote')).toContainText('Line 7 of page 1');
   await expect(page.locator('.toolbar .dirty')).toBeAttached();
 
+  // Writing to the database takes a moment; a reload must not cut it off.
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const request = indexedDB.open('pdf-reader');
+    request.onsuccess = () => {
+      const count = request.result.transaction('notes').objectStore('notes').count();
+      count.onsuccess = () => {
+        resolve(count.result);
+        request.result.close();
+      };
+    };
+  }))).toBe(5);
   await page.reload();
   await openFile(page, 'sample');
   await page.getByRole('button', { name: 'Notes', exact: true }).click();
