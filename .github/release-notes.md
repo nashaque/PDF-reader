@@ -18,6 +18,7 @@ A lightweight desktop PDF reader: highlights, comments, a notes pad per PDF, tab
 - A shorter toolbar for selected text, with icons and the colors in a list.
 - The app refuses microphone, camera and location.
 - Jumping from the contents or a link no longer gets lost or pulls you back while a page is loading.
+- A PDF that finishes opening no longer closes a menu or interrupts typing.
 
 ## Good to know
 

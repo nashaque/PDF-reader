@@ -173,6 +173,40 @@ test('a contents entry clicked while the PDF is still opening is followed', asyn
   await expect(page.getByLabel(/^Page number/)).toHaveValue('5');
 });
 
+test('a resize right after a jump does not undo it', async ({ page }) => {
+  // Holds back the app's reaction to a new size (after 100 ms) until just after
+  // the jump has scrolled the pages, before the browser reports that.
+  await page.addInitScript(() => {
+    const later = window.setTimeout;
+    let held: (() => void)[] = [];
+    window.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms !== 100) return later(fn, ms, ...rest);
+      held.push(fn);
+      return 0;
+    }) as typeof window.setTimeout;
+    const scrollTop = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      ...scrollTop,
+      set(this: Element, value: number) {
+        scrollTop.set!.call(this, value);
+        if (!this.matches('.viewer-container') || value < 1000 || !held.length) return;
+        const due = held;
+        held = [];
+        (window as any).resized = true;
+        queueMicrotask(() => due.forEach((fn) => fn()));
+      },
+    });
+  });
+  await page.reload();
+  await openFile(page, 'paper');
+  await page.getByRole('button', { name: 'Side panel' }).click();
+  await page.getByRole('button', { name: 'Contents', exact: true }).click();
+  await page.getByRole('button', { name: '2 Results' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).resized)).toBe(true);
+  await page.waitForTimeout(200);
+  await expect(page.getByLabel(/^Page number/)).toHaveValue('5');
+});
+
 test('a menu opened while the PDF is still opening stays open', async ({ page }) => {
   await slowDown(page, 'GetPage', 1200);
   await openFile(page, 'sample');

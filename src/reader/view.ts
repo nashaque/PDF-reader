@@ -295,6 +295,9 @@ export class PdfView {
     if (!this.ready || width === 0) return;
     const crossed = width >= SPREAD_MIN_WIDTH !== this.width >= SPREAD_MIN_WIDTH;
     this.width = width;
+    // pdf.js learns the place from scroll events, which come a moment late: a jump
+    // just made would be undone by fitting the pages around the old place.
+    this.viewer.update();
     if (crossed && this.settings.viewMode === 'book') this.applyLayout();
     else if (Number.isNaN(Number(this.settings.scale))) this.viewer.currentScaleValue = this.settings.scale;
     this.viewer.update();

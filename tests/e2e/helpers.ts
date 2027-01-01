@@ -7,7 +7,16 @@ export const fixture = (name: string) => fileURLToPath(new URL(`../fixtures/${na
 export function watchErrors(page: Page) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // Leaving a PDF while one of its pages loads makes pdf.js log that the page was
+  // not read, and then that it cannot be drawn. That is the page being given up.
+  let givenUp = 0;
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    if (/^Unable to get page for page view Error: Transport destroyed/.test(text)) givenUp++;
+    else if (givenUp && /^renderView: Error: pdfPage is not loaded/.test(text)) givenUp--;
+    else errors.push(text);
+  });
   return errors;
 }
 
