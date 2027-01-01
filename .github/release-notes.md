@@ -14,6 +14,8 @@ A lightweight desktop PDF reader: highlights, comments, a notes pad per PDF, tab
 - Close all tabs, and reopen closed ones.
 - Ask Claude, ChatGPT or Google about selected text, in your browser.
 - Library details (title, authors, year, DOI, tags) and import from Zotero.
+- The library lists papers by title, with the file name below.
+- A shorter toolbar for selected text, with icons and the colors in a list.
 - The app refuses microphone, camera and location.
 
 ## Good to know
