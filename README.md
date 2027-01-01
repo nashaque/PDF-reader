@@ -2,6 +2,10 @@
 
 A lightweight desktop PDF reader for Windows and Linux with highlights, notes, a document library and basic document tools. Built with Tauri, pdf.js and pdf-lib. Everything stays on your computer.
 
+## Download
+
+[Get the latest Windows installer](https://github.com/nashaque/PDF-reader/releases/latest). It is not code-signed, so Windows may warn: choose **More info**, then **Run anyway**.
+
 ## Install
 
 Every push builds installers in GitHub Actions (**Actions → Build → latest run → Artifacts**): a Windows setup `.exe`, and a `.deb` and AppImage for Linux. They are not code-signed, so Windows SmartScreen will warn on first run.
