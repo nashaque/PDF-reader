@@ -61,11 +61,9 @@ test('signs by drawing and by typing', async ({ page }) => {
   await page.mouse.move(pad.x + 200, pad.y + 90, { steps: 8 });
   await page.mouse.up();
   const box = page.getByRole('group', { name: /Signature position/ });
-  // Measured against the page preview, which may itself still move on screen.
-  const height = () => box.evaluate((el) => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top);
+  // As a share of the page: the preview may still be growing to its full size.
+  const height = () => box.evaluate((el) => parseFloat((el as HTMLElement).style.top));
   await box.focus();
-  // The preview has no height until its page is drawn.
-  await expect.poll(height).toBeGreaterThan(0);
   const before = await height();
   await page.keyboard.press('Shift+ArrowUp');
   await expect.poll(height).toBeLessThan(before);
