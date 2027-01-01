@@ -1,0 +1,58 @@
+name: Diagnose
+
+# Temporary: finds out why a jump from the contents sometimes ends on page 1.
+on:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+jobs:
+  trace:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y qpdf && npx playwright install --with-deps chromium
+      - name: Add tracing
+        run: |
+          cat > /tmp/trace.py <<'PYTHON'
+          p='src/reader/view.ts'; s=open(p).read()
+          def r(a,b):
+              global s
+              assert s.count(a)==1,a; s=s.replace(a,b)
+          L="(window as any).T?.push(Math.round(performance.now()) + ' ' + "
+          r("  async goTo(dest: unknown) {\n","  async goTo(dest: unknown) {\n    "+L+"'goTo ready=' + this.ready + ' ' + JSON.stringify(dest));\n")
+          r("      if (turn !== this.jumps ||","      "+L+"'resolved ' + index + ' turn ' + turn + '/' + this.jumps + ' aborted ' + this.abort.signal.aborted);\n      if (turn !== this.jumps ||")
+          r("    on('pagechanging', (e) => callbacks.onPage(e.pageNumber));","    on('pagechanging', (e) => { "+L+"'page ' + e.previous + '>' + e.pageNumber + ' top=' + container.scrollTop + '/' + container.scrollHeight + ' ' + new Error().stack!.split('\\n').slice(3, 9).map((l) => l.trim().split(' ')[1]).join('<')); callbacks.onPage(e.pageNumber); });\n    "+L+"'view made');")
+          r("    on('pagesinit', () => {\n","    on('pagesinit', () => {\n      "+L+"'init');\n")
+          r("  private onResize() {\n","  private onResize() {\n    "+L+"'resize ' + this.container.clientWidth);\n")
+          open(p,'w').write(s)
+
+          p='tests/e2e/views.spec.ts'; s=open(p).read()
+          s=s.replace("test('the contents lead", """test.beforeEach(async ({ page }) => {
+            await page.addInitScript(() => {
+              const T = ((window as any).T = [] as string[]);
+              for (const k of ['pointerdown', 'mouseup', 'click', 'focusin']) document.addEventListener(k, (e) => T.push(Math.round(performance.now()) + ' ' + k + ' ' + (e.target as Element).outerHTML.slice(0, 70)), true);
+              document.addEventListener('scroll', (e) => T.push(Math.round(performance.now()) + ' scroll ' + (e.target as Element).className + ' ' + (e.target as Element).scrollTop), true);
+            });
+            await page.reload();
+          });
+          test.afterEach(async ({ page }, info) => {
+            if (info.status !== info.expectedStatus) console.log('TRACE', info.title, JSON.stringify(await page.evaluate(() => (window as any).T), null, 1));
+          });
+
+          test('the contents lead""", 1); open(p,'w').write(s)
+          PYTHON
+          python3 /tmp/trace.py
+      - run: npx playwright test --repeat-each 4
