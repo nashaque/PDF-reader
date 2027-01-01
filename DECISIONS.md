@@ -120,3 +120,14 @@ Export and "copy without notes pad" moved into a "⋯" menu in the Notes panel h
 - **Tabs are not restored** on the next start, also your choice.
 - **Closing the window** checks every tab and can save them one after another, stopping at the first that is not saved.
 - **Passwords** of protected files are held in memory while their tab is open, never on disk.
+
+## 2027-01-01: Side panel, page views, library index, security (0.4.0)
+
+- **No new JavaScript libraries.** The side panel, details form and Zotero import load when first used.
+- **Small pages** are drawn one at a time, only those in view, and only while the main page has nothing to draw. At most about 60 are kept.
+- **Pinch.** pdf.js rounds zoom to whole percents, which lost the small steps a trackpad sends on Windows; steps are now added up and applied once per frame. WebKitGTK keeps the gesture to itself, so Rust catches it and passes it on.
+- **Ask opens your browser**, at your choice, instead of connecting accounts or keys. The prefilled links for Claude and ChatGPT are not official, so the text is also copied.
+- **Library details** come from the PDF's own information. Fields you type are marked and never overwritten, by reading the file or by Zotero. Zotero may replace what was only guessed.
+- **Microphone and camera.** Requests are refused in Rust and by a `Permissions-Policy` header. Checked with simulated devices in a throwaway build: refused, and granted when the refusal was removed. WebKit grants them under test automation without asking the app, so on Linux capture is also switched off in the engine.
+- **Security review.** Two review passes found no severe problem. Fixed: on Linux, a name typed without ".pdf" could replace an existing file unasked; a crafted note identifier could corrupt a saved file; a damaged notes pad was read as empty and erased on the next save; PDF text could become live HTML or remote pictures in exported Markdown; pictures of removed pages stayed in split files when pages shared one list; private files were briefly readable by others while being saved; build steps from third parties ran in the installer's job. In the new code: several ways in which typed details could be lost when something else changed the same record.
+- **Any `claude/` branch can still publish** if a commit message contains the release marker. That is how releases are made here.

@@ -5,12 +5,16 @@ A lightweight desktop PDF reader: highlights, comments, a notes pad per PDF, tab
 1. Under **Assets** below, download `Fast-Reader_@VERSION@_x64-setup.exe`.
 2. Run it. The installer is not code-signed, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
 
-## New since the first build
+## New in this version
 
-- Several PDFs in tabs.
-- A screen with all your notes, searchable and exportable.
-- Save a PDF's text as Markdown.
-- Text selection and search marks now sit on the words.
+- Side panel with small pages and the table of contents (F4).
+- Page view: one, two or multiple pages, continuous or a page at a time, and Fit to screen.
+- Pinch to zoom on a trackpad.
+- Orange and purple highlights, and dates on notes.
+- Close all tabs, and reopen closed ones.
+- Ask Claude, ChatGPT or Google about selected text, in your browser.
+- Library details (title, authors, year, DOI, tags) and import from Zotero.
+- The app refuses microphone, camera and location.
 
 ## Good to know
 

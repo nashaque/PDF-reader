@@ -6,10 +6,10 @@ Date: 2026-12-29 (UTC). Test machine: Ubuntu 24.04 container, no physical displa
 
 | Suite | Result |
 |---|---|
-| Unit tests (Vitest) | 37 passed |
-| Rust tests | 3 passed |
-| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 47 passed |
-| Real desktop app on Linux (release build, WebKitGTK, under Xvfb) | 22 passed |
+| Unit tests (Vitest) | 47 passed |
+| Rust tests | 10 passed |
+| Browser UI tests (Playwright, Chromium, stand-in for the desktop shell) | 61 passed |
+| Real desktop app on Linux (release build, WebKitGTK, under Xvfb) | 27 passed |
 | GitHub Actions | See the pull request's checks |
 | Running on Windows | **Not tested by the author** |
 
@@ -55,6 +55,20 @@ Date: 2026-12-29 (UTC). Test machine: Ubuntu 24.04 container, no physical displa
 
 The desktop test needs a D-Bus session (`dbus-run-session -- xvfb-run -a npm run test:desktop`) on machines without one, or the single-window check fails.
 
+## Added in 0.4.0
+
+| Item | Result | How it was checked |
+|---|---|---|
+| Side panel: small pages, contents | Pass | Browser (500 pages, few pictures kept); small pages also on desktop |
+| Page view: each layout and scroll mode, fit to screen after a resize | Pass | Browser |
+| Trackpad pinch | Pass with simulated gestures only | Browser: steps under 1%. Rust: a made-up system gesture event. **Not tried on a real trackpad** |
+| Close all, reopen after a restart | Pass | Browser |
+| Dates survive save and reopen | Pass | Unit and browser |
+| Ask | Pass | Desktop: the address handed to the browser. Not tried against the real sites |
+| Library details | Pass | Unit and browser |
+| Import from Zotero | Pass with a stand-in | Desktop and browser. **Not tried with the real Zotero** |
+| Microphone, camera, screen and location refused | Pass on Linux | Desktop, plus simulated devices in a throwaway build. Windows: a Rust test of the same rule only |
+
 ## Found during testing and fixed
 
 - Selected text and search marks drifted right and down from the letters, because the app's box-sizing rule shrank the drawn page.
@@ -81,6 +95,19 @@ The desktop suite ran against the installed package, including full screen: the 
 Also checked on the installed package: upgrading from the old `pdf-reader` package removed it and kept a comment made with it; the image decoders load from inside the app.
 
 Review agents found further problems after each milestone, including ways to lose data; they are listed in `DECISIONS.md` with their fixes. The later fixes are covered by the suites above, but did not get a second review.
+
+## Speed, 0.3.0 against 0.4.0
+
+Same container, alternating runs, 500-page file, virtual display.
+
+| Measure | 0.3.0 | 0.4.0 |
+|---|---|---|
+| Code loaded at start | 44.9 kB (16.1 kB compressed) | 47.9 kB (16.8 kB compressed) |
+| Library shown, median of 5 | 0.90 s | 0.92 s |
+| First page, from launch, median of 5 | 1.66 s | 1.72 s |
+| Memory after scrolling, median of 5 | 621 MB | 626 MB |
+
+Some openings take a second longer in both versions (timed without the test driver: 6 of 24 in 0.3.0, 8 of 24 in 0.4.0). Frame timing shows WebKitGTK skipping a second between its first two frames while timers keep running; whether that happens on a real screen is unknown.
 
 ## Not tested
 
