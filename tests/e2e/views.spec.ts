@@ -205,6 +205,8 @@ test('a resize right after a jump does not undo it', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as any).resized)).toBe(true);
   await page.waitForTimeout(200);
   await expect(page.getByLabel(/^Page number/)).toHaveValue('5');
+  // This entry asks for the whole page, which a new size keeps.
+  await expect(page.getByLabel('Zoom level')).toHaveValue('page-fit');
 });
 
 test('a menu opened while the PDF is still opening stays open', async ({ page }) => {

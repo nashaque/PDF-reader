@@ -241,9 +241,20 @@ export class PdfView {
       // A damaged file can ask for any zoom.
       if (name === 'XYZ' && destArray[4] > 0) destArray[4] = Math.min(MAX_SCALE, Math.max(MIN_SCALE, destArray[4]));
       this.viewer.scrollPageIntoView({ pageNumber: index + 1, destArray, ignoreDestinationZoom: name === 'FitR' });
+      // Kept when the window changes size.
+      this.settings.scale = this.viewer.currentScaleValue;
+      this.arrived();
     } catch (error) {
       console.warn('This link leads nowhere.', error);
     }
+  }
+
+  /**
+   * To be called after a jump. pdf.js learns the place from scroll events, which
+   * come a moment late: pages fitted to a new size in between would go back.
+   */
+  private arrived() {
+    this.viewer.update();
   }
 
   /** Resolves when the window has time to spare and is not being scrolled. */
@@ -295,9 +306,6 @@ export class PdfView {
     if (!this.ready || width === 0) return;
     const crossed = width >= SPREAD_MIN_WIDTH !== this.width >= SPREAD_MIN_WIDTH;
     this.width = width;
-    // pdf.js learns the place from scroll events, which come a moment late: a jump
-    // just made would be undone by fitting the pages around the old place.
-    this.viewer.update();
     if (crossed && this.settings.viewMode === 'book') this.applyLayout();
     else if (Number.isNaN(Number(this.settings.scale))) this.viewer.currentScaleValue = this.settings.scale;
     this.viewer.update();
@@ -359,6 +367,7 @@ export class PdfView {
     const moved = direction > 0 ? this.viewer.nextPage() : this.viewer.previousPage();
     // Reading backwards arrives at the foot of the previous page.
     if (moved && this.paged) this.container.scrollTop = direction > 0 ? 0 : this.container.scrollHeight;
+    this.arrived();
   }
 
   goToPage(page: number) {
@@ -366,6 +375,7 @@ export class PdfView {
     if (!Number.isInteger(page) || page < 1 || page > this.viewer.pagesCount) return;
     this.jumps++;
     this.viewer.currentPageNumber = page;
+    this.arrived();
   }
 
   zoom(steps: number) {
@@ -491,6 +501,7 @@ export class PdfView {
       destArray: [null, { name: 'XYZ' }, Math.max(0, x1 - 40), y2 + 28 / (this.viewer.currentScale * (96 / 72)), null],
       allowNegativeOffset: true,
     });
+    this.arrived();
   }
 
   destroy() {
