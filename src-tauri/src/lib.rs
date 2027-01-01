@@ -1,11 +1,16 @@
 mod access;
 mod files;
+mod guard;
+#[cfg(target_os = "linux")]
+mod pinch;
+mod search;
+mod zotero;
 
 use access::{is_pdf, Access};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{DragDropEvent, Emitter, Manager, State, WindowEvent};
+use tauri::{DragDropEvent, Emitter, Manager, State, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 /// Files named on the command line, waiting for the webview to ask for them.
@@ -80,7 +85,7 @@ async fn pick_save_path(app: tauri::AppHandle, default_name: String) -> Option<S
         .into_path()
         .ok()?;
     if !is_pdf(&path) {
-        path.as_mut_os_string().push(".pdf");
+        path = unused_path(&path, "pdf");
     }
     app.state::<Access>().grant([path]).pop()
 }
@@ -118,19 +123,19 @@ async fn export_text(app: tauri::AppHandle, default_name: String, text: String) 
         .and_then(|p| p.into_path().ok());
     let Some(path) = chosen else { return Ok(false) };
     let is_text = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt") || e.eq_ignore_ascii_case("md"));
-    let path = if is_text { path } else { unused_text_path(&path) };
+    let path = if is_text { path } else { unused_path(&path, "txt") };
     blocking(move || files::write_atomic(&path, text.as_bytes())).await?;
     Ok(true)
 }
 
-/// The chosen name with ".txt" added, numbered if that file already exists,
+/// The chosen name with an extension added, numbered if that file already exists,
 /// because the dialog only asked about the name as typed.
-fn unused_text_path(chosen: &Path) -> PathBuf {
+fn unused_path(chosen: &Path, extension: &str) -> PathBuf {
     let name = chosen.file_name().unwrap_or_default().to_string_lossy();
     (0..)
         .map(|i| {
             let suffix = if i == 0 { String::new() } else { format!("-{i}") };
-            chosen.with_file_name(format!("{name}{suffix}.txt"))
+            chosen.with_file_name(format!("{name}{suffix}.{extension}"))
         })
         .find(|p| !p.exists())
         .expect("an unused name")
@@ -185,6 +190,26 @@ fn print_page(window: tauri::WebviewWindow) -> Result<(), String> {
     window.print().map_err(|e| e.to_string())
 }
 
+/// Opens the user's browser on one of three search sites. Only the site's name
+/// and the words come from the webview; the address is made here.
+#[tauri::command]
+async fn open_search(site: String, text: String) -> Result<(), String> {
+    let url = search::address(&site, &text).ok_or("Unknown search site")?;
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// What the Zotero app on this computer holds, with access to its PDFs.
+#[tauri::command]
+async fn zotero_library(access: State<'_, Access>) -> Result<zotero::Library, String> {
+    let mut library = tauri::async_runtime::spawn_blocking(|| zotero::read(zotero::ADDRESS))
+        .await
+        .map_err(|e| e.to_string())??;
+    let granted: std::collections::HashSet<String> =
+        access.grant(library.items.iter().map(|i| PathBuf::from(&i.path))).into_iter().collect();
+    library.items.retain(|i| granted.contains(&i.path));
+    Ok(library)
+}
+
 #[tauri::command]
 fn take_pending_files(pending: State<'_, Pending>) -> Vec<String> {
     std::mem::take(&mut pending.0.lock().unwrap())
@@ -216,6 +241,19 @@ pub fn run() {
             let pending = access.grant(args.filter(|p| p.is_file()));
             app.manage(access);
             app.manage(Pending(Mutex::new(pending)));
+            // Made here rather than from the configuration, to add the refusals.
+            let window = WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .on_permission_request(|_, kind| guard::answer(kind))
+                .on_navigation(guard::may_navigate)
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .build()?;
+            #[cfg(target_os = "linux")]
+            {
+                guard::without_recording(&window)?;
+                pinch::listen(&window)?;
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = window;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -237,7 +275,9 @@ pub fn run() {
             write_file,
             stat_file,
             take_pending_files,
-            print_page
+            print_page,
+            open_search,
+            zotero_library
         ])
         .run(tauri::generate_context!())
         .expect("error while running the application");
@@ -254,6 +294,9 @@ mod tests {
         std::fs::write(dir.join(".._x-1.pdf"), b"keep").unwrap();
         let paths = output_paths(&dir, "../x", 2);
         assert_eq!(paths, [dir.join(".._x-2.pdf"), dir.join(".._x-3.pdf")]);
+        // A name typed without ".pdf" never lands on a file nobody was asked about.
+        std::fs::write(dir.join("paper.pdf"), b"keep").unwrap();
+        assert_eq!(unused_path(&dir.join("paper"), "pdf"), dir.join("paper-1.pdf"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

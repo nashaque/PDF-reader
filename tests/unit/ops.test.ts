@@ -52,6 +52,33 @@ describe('document tools', () => {
     expect([titles[0], titles[3]]).toEqual(['second page 1', 'sample page 1']);
   });
 
+  it('leaves pictures of removed pages out, even when pages share one list', async () => {
+    const doc = await PDFDocument.load(load('sample'));
+    const list = doc.context.obj({});
+    const images = [await doc.embedPng(PNG), await doc.embedPng(PNG)];
+    images.forEach((image, i) => {
+      list.set(PDFName.of(`Im${i}`), image.ref);
+      const page = doc.getPage(i);
+      page.node.set(PDFName.of('Resources'), doc.context.obj({ XObject: list }));
+      page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(`q 9 0 0 9 0 0 cm /Im${i} Do Q`)));
+    });
+    const shared = await doc.save();
+    // A name with an accent may be spelled otherwise in the list: all stay.
+    const accented = await PDFDocument.load(shared);
+    accented.getPage(0).node.set(PDFName.of('Contents'), accented.context.register(accented.context.flateStream(Uint8Array.from('/Im0 Do /Bild\u00e9 Do', (c) => c.charCodeAt(0)))));
+    const [whole] = await splitPdf(await accented.save(), [[1]]);
+    expect((await PDFDocument.load(whole)).getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict).keys()).toHaveLength(2);
+
+    const [one] = await splitPdf(shared, [[1]]);
+    const out = await PDFDocument.load(one);
+    const kept = out.getPage(0).node.Resources()!.lookup(PDFName.of('XObject'), PDFDict);
+    expect(kept.keys().map(String)).toEqual(['/Im0']);
+    // Each picture brings its transparency, stored as a second one.
+    const inside = (file: PDFDocument) =>
+      file.context.enumerateIndirectObjects().filter(([, o]) => 'dict' in o && (o.dict as PDFDict).get(PDFName.of('Subtype')) === PDFName.of('Image')).length;
+    expect([inside(doc), inside(out)]).toEqual([4, 2]);
+  });
+
   it('splits into one file per group', async () => {
     const outputs = await splitPdf(load('sample'), [[2, 3], [7]]);
     const titles = await Promise.all(outputs.map(async (o) => (await inspect(o)).map((p) => p.title)));

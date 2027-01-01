@@ -26,10 +26,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      # GitHub's own actions only: what runs here ends up in the installer.
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v4
         with:
-          workspaces: src-tauri
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+            !src-tauri/target/release/bundle
+          key: rust-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-${{ matrix.os }}-
+      # An installer of an earlier version must not be picked up as this one.
+      - run: rm -rf src-tauri/target/release/bundle
+        shell: bash
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -39,13 +48,21 @@ jobs:
       - run: npm run build
       - run: npm test
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo test --manifest-path src-tauri/Cargo.toml
       - name: UI tests
         if: runner.os == 'Linux'
         run: |
           npx playwright install --with-deps chromium
           npm run test:ui
       - run: npx tauri build --bundles ${{ matrix.bundles }}
+      - name: Licences of the included software
+        if: runner.os == 'Linux'
+        run: node scripts/third-party-notices.mjs THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: notices
+          path: THIRD-PARTY-NOTICES.txt
       - uses: actions/upload-artifact@v4
         with:
           name: fast-reader-${{ runner.os }}
@@ -55,7 +72,8 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
 
-  # Publishes the Windows installer when a pushed commit says [release].
+  # Publishes the Windows installer when a pushed commit says [release]. This job
+  # can change the repository, so it runs GitHub's own actions and nothing else.
   release:
     needs: build
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
@@ -64,16 +82,13 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - run: npm ci --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           name: fast-reader-Windows
           path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: notices
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,7 +96,6 @@ jobs:
           version=$(node -p "require('./package.json').version")
           setup="Fast-Reader_${version}_x64-setup.exe"
           cp "$(find windows -name '*-setup.exe')" "$setup"
-          node scripts/third-party-notices.mjs THIRD-PARTY-NOTICES.txt
           sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$(sha256sum "$setup" | cut -d' ' -f1)/" .github/release-notes.md > notes.md
           gh release create "v$version" "$setup" THIRD-PARTY-NOTICES.txt \
             --target "$GITHUB_SHA" --title "Fast Reader $version" --notes-file notes.md

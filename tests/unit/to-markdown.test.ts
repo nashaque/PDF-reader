@@ -30,3 +30,9 @@ it('finds headings, paragraphs, lists and split words', () => {
 it('reports a document with no text', () => {
   expect(toMarkdown([[], []])).toEqual({ markdown: '\n', empty: [1, 2] });
 });
+
+it('does not let text become live pictures, links or HTML', () => {
+  const evil = '\\<img src=x> ![a](https://example.com/p.png) [b]: https://example.com &lt;';
+  const { markdown } = toMarkdown([[{ text: evil, x: 0, y: 10, width: 100, size: 10 }]]);
+  expect(markdown.trim()).toBe('\\\\\\<img src=x> !\\[a]\\(https://example.com/p.png) [b]\\: https://example.com \\&lt;');
+});

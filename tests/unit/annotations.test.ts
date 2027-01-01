@@ -36,6 +36,30 @@ describe('annotations', () => {
     expect(report.signed).toBe(false);
   });
 
+  it('writes ids from files so that they cannot break out, and standard dates', async () => {
+    const made = Date.UTC(2027, 0, 1, 12);
+    const odd = note({ id: 'x) /Evil (y(', createdAt: made, updatedAt: made });
+    const { bytes } = await writeAnnotations(sample(), [odd]);
+    expect((await readAnnotations(bytes)).notes).toEqual([odd]);
+    const annot = (await PDFDocument.load(bytes)).getPage(0).node.Annots()!.lookup(0) as PDFDict;
+    expect(annot.has(PDFName.of('Evil'))).toBe(false);
+    expect((annot.get(PDFName.of('CreationDate')) as PDFString).decodeDate().getTime()).toBe(made);
+  });
+
+  it('refuses to go on when the written notes are damaged, rather than lose them', async () => {
+    const { bytes } = await writeAnnotations(sample(), [], 'precious');
+    const doc = await PDFDocument.load(bytes);
+    doc.catalog.set(PDFName.of('FastReaderPad'), PDFName.of('Broken'));
+    const damaged = await doc.save();
+    await expect(readAnnotations(damaged)).rejects.toThrow('damaged');
+    // A small entry that unpacks to far more than anyone writes.
+    const packed = doc.context.flateStream(new Uint8Array(5 << 20));
+    doc.catalog.set(PDFName.of('FastReaderPad'), doc.context.register(packed));
+    await expect(readAnnotations(await doc.save())).rejects.toThrow('damaged');
+    // So that is never written either.
+    await expect(writeAnnotations(sample(), [], 'a'.repeat(5 << 20))).rejects.toThrow('too long');
+  });
+
   it('replaces earlier app annotations instead of adding to them', async () => {
     const { bytes: once } = await writeAnnotations(sample(), notes);
     const { bytes: twice } = await writeAnnotations(once, notes.slice(0, 1));

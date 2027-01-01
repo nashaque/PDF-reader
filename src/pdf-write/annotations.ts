@@ -10,7 +10,6 @@ import {
   PDFRef,
   PDFString,
   PDFRawStream,
-  decodePDFRawStream,
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import type { Note, NoteKind, Rect } from './types';
@@ -18,16 +17,35 @@ import type { Note, NoteKind, Rect } from './types';
 const OWNER = 'pdfr:';
 /** A private catalog entry holding the pad, compressed: other readers ignore it. */
 const PAD = 'FastReaderPad';
-/** More than anyone types; larger entries are not unpacked. */
+/** More than anyone types. */
 const PAD_LIMIT = 4 << 20;
 
-function readPad(doc: PDFDocument) {
-  try {
-    const stream = doc.catalog.lookup(PDFName.of(PAD));
-    if (!(stream instanceof PDFRawStream) || stream.contents.length > PAD_LIMIT) return '';
-    return new TextDecoder().decode(decodePDFRawStream(stream).decode());
-  } catch {
-    return '';
+async function readPad(doc: PDFDocument) {
+  const stream = doc.catalog.lookup(PDFName.of(PAD));
+  if (!stream) return '';
+  // Saving replaces the pad, so one that cannot be read must stop that rather
+  // than count as empty.
+  const bytes = stream instanceof PDFRawStream ? await unpack(stream).catch(() => undefined) : undefined;
+  if (!bytes) throw new Error('The notes written in this PDF are damaged.');
+  return new TextDecoder().decode(bytes);
+}
+
+/** The pad's bytes. A small entry can unpack to gigabytes, so this stops at the limit. */
+async function unpack(stream: PDFRawStream) {
+  const filter = stream.dict.lookup(PDFName.of('Filter'));
+  const only = filter instanceof PDFArray && filter.size() === 1 ? filter.lookup(0) : filter;
+  if (only && only !== PDFName.of('FlateDecode')) return undefined;
+  const source = new Blob([stream.contents as Uint8Array<ArrayBuffer>]).stream();
+  const reader = (only ? source.pipeThrough(new DecompressionStream('deflate')) : source).getReader();
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let size = 0; ; ) {
+    const { done, value } = await reader.read();
+    if (done) return new Uint8Array(await new Blob(parts).arrayBuffer());
+    parts.push(value);
+    if ((size += value.length) > PAD_LIMIT) {
+      await reader.cancel();
+      return undefined;
+    }
   }
 }
 
@@ -38,13 +56,17 @@ function writePad(doc: PDFDocument, pad: string) {
     if (object instanceof PDFRawStream && object.dict.get(PDFName.of('Type')) === PDFName.of(PAD)) doc.context.delete(ref);
   }
   if (!pad) return;
-  const stream = doc.context.flateStream(new TextEncoder().encode(pad), { Type: PAD });
+  const bytes = new TextEncoder().encode(pad);
+  if (bytes.length > PAD_LIMIT) throw new Error('The written notes are too long to keep inside a PDF. Export part of them first.');
+  const stream = doc.context.flateStream(bytes, { Type: PAD });
   doc.catalog.set(PDFName.of(PAD), doc.context.register(stream));
 }
 
 /** A comment on a passage carries the passage along, for other PDF readers. */
 const quoted = (quote: string) => (quote ? `\n\n> “${quote}”` : '');
 const COMMENT_SIZE = 20;
+/** More lines than one highlight can cover; each becomes an element on the page. */
+const MAX_RECTS = 2000;
 
 export interface AnnotationReport {
   notes: Note[];
@@ -103,6 +125,7 @@ function parseNote(dict: PDFDict, page: number): Note | null {
       rects = rect.length === 4 ? [bounds(rect)] : [];
     } else {
       const quads = numbers(dict, 'QuadPoints');
+      if (quads.length > MAX_RECTS * 8) return null;
       rects = [];
       for (let i = 0; i + 8 <= quads.length; i += 8) rects.push(bounds(quads.slice(i, i + 8)));
     }
@@ -149,7 +172,7 @@ export async function readAnnotations(bytes: Uint8Array, password?: string): Pro
       }
     }
   });
-  const pad = readPad(doc);
+  const pad = await readPad(doc);
   return { notes, pad, annotationIds, encrypted: doc.isEncrypted, signed: isSigned(doc) };
 }
 
@@ -200,6 +223,15 @@ function appearance(doc: PDFDocument, bbox: Rect, content: string, multiply: boo
   );
 }
 
+/** Standard dates, which other readers show. */
+function dates({ createdAt, updatedAt }: Note) {
+  const known = (ms: number) => ms > 0 && ms < 4102444800000;
+  return {
+    ...(known(createdAt) && { CreationDate: PDFString.fromDate(new Date(createdAt)) }),
+    ...(known(updatedAt) && { M: PDFString.fromDate(new Date(updatedAt)) }),
+  };
+}
+
 function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
   const rects = note.rects.map((r) => r.map(round) as Rect);
   const color = rgbOf(note.color);
@@ -212,13 +244,15 @@ function addNote(doc: PDFDocument, page: PDFPage, note: Note) {
   };
   const common = {
     Type: 'Annot',
-    NM: PDFString.of(OWNER + note.id),
+    // Ids come back from files, and only this form cannot break out of its place.
+    NM: PDFHexString.fromText(OWNER + note.id),
     Contents: PDFHexString.fromText(
       note.kind === 'comment' && note.quote ? (note.body + quoted(note.quote)).trimStart() : note.body,
     ),
     PDFR_Data: PDFHexString.fromText(JSON.stringify(data)),
     C: color,
     F: 4, // Print
+    ...dates(note),
   };
 
   let annotation: PDFDict;

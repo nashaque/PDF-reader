@@ -66,10 +66,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     ));
     let result = (|| {
         let mut file = fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-        file.write_all(bytes)?;
+        // First, so that a private file is never readable by others half-way.
         if let Some(meta) = &existing {
             file.set_permissions(meta.permissions())?;
         }
+        file.write_all(bytes)?;
         file.sync_all()?;
         fs::rename(&temp, &target)
     })();

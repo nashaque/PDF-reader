@@ -13,6 +13,8 @@ fn main() {
             "stat_file",
             "take_pending_files",
             "print_page",
+            "open_search",
+            "zotero_library",
         ]),
     ))
     .expect("tauri build script failed");

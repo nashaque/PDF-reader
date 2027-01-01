@@ -18,6 +18,8 @@
     "allow-write-file",
     "allow-stat-file",
     "allow-take-pending-files",
-    "allow-print-page"
+    "allow-print-page",
+    "allow-open-search",
+    "allow-zotero-library"
   ]
 }

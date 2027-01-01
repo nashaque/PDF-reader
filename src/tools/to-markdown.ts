@@ -56,7 +56,8 @@ function commonest(values: [number, number][]) {
 
 const BULLET = /^[•◦▪‣●○■·–*-]\s+|^[•◦▪‣●○■]/;
 const NUMBER = /^(\d{1,3})[.)]\s+/;
-const escape = (text: string) => text.replace(/</g, '\\<').replace(/^([#>])/, '\\$1');
+/** Text from a PDF must not become live HTML, pictures or links when viewed. */
+const escape = (text: string) => text.replace(/[\\<&]/g, '\\$&').replace(/!\[/g, '!\\[').replace(/\]([(:[])/g, ']\\$1').replace(/^([#>])/, '\\$1');
 
 export function toMarkdown(pages: Run[][]) {
   const lines = pages.map(toLines);

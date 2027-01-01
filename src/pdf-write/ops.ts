@@ -1,6 +1,6 @@
 // Document tools: merge, split, reorganize and visually sign. Each returns new
 // files; inputs are never modified.
-import { degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFRef, type PDFPage } from '@cantoo/pdf-lib';
+import { decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFNull, PDFRawStream, PDFRef, type PDFPage } from '@cantoo/pdf-lib';
 import { loadDocument } from './annotations';
 
 async function open(bytes: Uint8Array, label = 'The PDF') {
@@ -10,6 +10,62 @@ async function open(bytes: Uint8Array, label = 'The PDF') {
     );
   });
   return doc;
+}
+
+/** The names a drawing mentions, or null if that cannot be told. */
+function namesUsed(streams: unknown[]): Set<string> | null {
+  const names = new Set<string>();
+  for (const stream of streams) {
+    if (!(stream instanceof PDFRawStream)) return null;
+    let text: string;
+    try {
+      text = new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode());
+    } catch {
+      return null;
+    }
+    for (const [name] of text.matchAll(/\/[^\0\t\n\f\r ()<>[\]{}/%]+/g)) {
+      // Written with codes or accents, a name can be listed in another spelling.
+      if (/[^!-~]|#/.test(name)) return null;
+      names.add(name);
+    }
+  }
+  return names;
+}
+
+const drawnForms = (pictures: PDFDict, used: Set<string>) =>
+  pictures.keys().flatMap((name) => {
+    const object = used.has(name.toString()) ? pictures.lookup(name) : undefined;
+    return object instanceof PDFRawStream && object.dict.get(key('Subtype')) === key('Form') ? [object] : [];
+  });
+
+/**
+ * Pages often share one list of pictures. What is kept gets a list of its own,
+ * with only those it draws, so pictures of removed pages do not stay inside the
+ * file. Where that cannot be told for certain, the list stays whole.
+ */
+function dropUnusedPictures(owner: PDFDict, resources: unknown, streams: unknown[], seen: Set<PDFDict>) {
+  if (seen.has(owner) || !(resources instanceof PDFDict)) return;
+  seen.add(owner);
+  const pictures = resources.lookup(key('XObject'));
+  if (!(pictures instanceof PDFDict)) return;
+  const used = namesUsed(streams);
+  if (!used) return;
+  const forms = drawnForms(pictures, used);
+  for (const form of forms) dropUnusedPictures(form.dict, form.dict.lookup(key('Resources')), [form], seen);
+  // Drawings and drawn letters without a list of their own borrow this one.
+  const fonts = resources.lookup(key('Font'));
+  const borrowers = [
+    ...forms.map((form) => form.dict),
+    ...(fonts instanceof PDFDict ? fonts.keys().map((name) => fonts.lookup(name)) : []).filter(
+      (font): font is PDFDict => font instanceof PDFDict && font.get(key('Subtype')) === key('Type3'),
+    ),
+  ];
+  if (borrowers.some((dict) => !dict.get(key('Resources')))) return;
+  const own = resources.clone();
+  const kept = pictures.clone();
+  for (const name of kept.keys()) if (!used.has(name.toString())) kept.delete(name);
+  own.set(key('XObject'), kept);
+  owner.set(key('Resources'), own);
 }
 
 const key = (name: string) => PDFName.of(name);
@@ -51,6 +107,14 @@ async function copyInto(target: PDFDocument, source: PDFDocument, indices: numbe
       if (annot.get(key('Subtype')) === key('Widget')) annot.delete(key('Parent'));
     });
   });
+  if (position.size < pages.length) {
+    const seen = new Set<PDFDict>();
+    for (const { node } of new Set(indices.map((i) => pages[i]))) {
+      const contents = node.Contents();
+      const streams = contents instanceof PDFArray ? contents.asArray().map((_, i) => contents.lookup(i)) : contents ? [contents] : [];
+      dropUnusedPictures(node, node.Resources(), streams, seen);
+    }
+  }
   pages.forEach((page) => {
     if (!position.has(page.ref)) source.context.assign(page.ref, PDFNull);
   });
