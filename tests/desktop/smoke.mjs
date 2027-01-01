@@ -3,6 +3,7 @@
 //   xvfb-run -a npm run test:desktop
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,7 +17,12 @@ const sample = join(docs, 'sample.pdf');
 const shots = process.env.SHOTS;
 
 // A private HOME keeps the test away from the real library.
-const env = { ...process.env, HOME: home, XDG_DATA_HOME: join(home, 'data'), XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache'), GTK_USE_PORTAL: '0' };
+// Stands in for the program that opens links, and notes what it was given.
+const bin = join(home, 'bin');
+const opened = join(home, 'opened.txt');
+mkdirSync(bin);
+writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${opened}'\n`, { mode: 0o755 });
+const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, XDG_DATA_HOME: join(home, 'data'), XDG_CONFIG_HOME: join(home, 'config'), XDG_CACHE_HOME: join(home, 'cache'), GTK_USE_PORTAL: '0' };
 const driver = spawn('tauri-driver', [], { env, cwd: home, stdio: 'ignore' });
 const BASE = 'http://127.0.0.1:4444';
 
@@ -153,7 +159,8 @@ try {
 
   await step('book mode shows the cover alone, then a spread', async () => {
     await press('Close notes panel');
-    await press('Book');
+    await press('Page view');
+    await press('Two pages');
     await until('cover alone', async () => (await count('.pdfViewer .page')) === 1);
     await press('Next page');
     await until('spread', async () => (await count('.pdfViewer .page')) === 2);
@@ -234,6 +241,53 @@ try {
     if (!/not been granted/.test(error)) throw new Error(error);
   });
 
+  const ask = (script) => call('POST', `${session}/execute/async`, { script: `const done = arguments[arguments.length - 1]; ${script}`, args: [] });
+
+  await step('the microphone, camera, screen and location are refused', async () => {
+    const answers = await ask(`
+      const media = navigator.mediaDevices;
+      const tried = (name, work) => Promise.resolve().then(work).then(() => name + ': ALLOWED', (e) => name + ': ' + (e.name || e.code || e));
+      Promise.all([
+        tried('microphone', () => media.getUserMedia({ audio: true })),
+        tried('camera', () => media.getUserMedia({ video: true })),
+        tried('screen', () => media.getDisplayMedia({ video: true })),
+        tried('location', () => new Promise((yes, no) => navigator.geolocation.getCurrentPosition(yes, (e) => no({ name: 'code ' + e.code }), { timeout: 4000 }))),
+      ]).then(done);`);
+    // Refused, or not there to be asked for. Anything else, such as "no device
+    // found", would only mean that this computer has none.
+    if (!answers.every((a) => /: (TypeError|NotAllowedError|code 1)$/.test(a))) throw new Error(answers.join(', '));
+    return answers.join(', ');
+  });
+
+  await step('the window does not leave the app', async () => {
+    const before = await js('return location.href');
+    await js(`location.href = 'https://example.com/'`).catch(() => {});
+    await sleep(1000);
+    const after = await js('return location.href');
+    if (after !== before) throw new Error(`went to ${after}`);
+  });
+
+  await step('Ask opens the chosen site in the browser, and only known ones', async () => {
+    await press('Previous page');
+    await until('page 1', async () => (await text('.page[data-page-number="1"] .textLayer')).includes('Line 3'));
+    await selectLine(3);
+    await js(`document.querySelector('.viewer-container').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))`);
+    await press('Ask Claude');
+    const address = await until('the browser', () => existsSync(opened) && readFileSync(opened, 'utf8').trim());
+    if (!/^https:\/\/claude\.ai\/new\?q=[\w%]*Line%203%20of%20page%201/.test(address)) throw new Error(address);
+    const other = await ask(`window.__TAURI_INTERNALS__.invoke('open_search', { site: 'https://example.com', text: 'x' }).then(() => done('opened'), () => done('refused'));`);
+    if (other !== 'refused') throw new Error('another address was opened');
+  });
+
+  await step('side panel: pictures of the pages, and a page to jump to', async () => {
+    await press('Side panel');
+    await until('small pages', async () => (await count('.page-thumb canvas')) >= 2);
+    await press('Go to page 2');
+    await until('page 2', () => js(`return ['2', '3'].includes(document.querySelector('.page-input').value)`));
+    await screenshot('side-panel');
+    await press('Close side panel');
+  });
+
   await step('library: add by native dialog, categorize and filter', async () => {
     await press('Library');
     await press('Add PDFs');
@@ -249,6 +303,29 @@ try {
     await until('filtered', async () => (await count('.doc')) === 1);
     await press('All documents');
     await screenshot('library');
+  });
+
+  await step('imports from Zotero, here a stand-in at its address', async () => {
+    const paper = join(docs, 'paper.pdf');
+    copyFileSync('tests/fixtures/paper.pdf', paper);
+    const before = await count('.doc');
+    const answers = {
+      collections: [{ key: 'C1', data: { name: 'Dogs', parentCollection: false } }],
+      items: [
+        { key: 'P1', data: { itemType: 'journalArticle', title: 'From Zotero', date: '2019', creators: [{ firstName: 'Ada', lastName: 'Fox' }], tags: [{ tag: 'zoo' }], collections: ['C1'] } },
+        { key: 'A1', data: { itemType: 'attachment', contentType: 'application/pdf', parentItem: 'P1' }, links: { enclosure: { href: `file://${paper}` } } },
+      ],
+    };
+    const zotero = createServer((req, res) => res.end(JSON.stringify(answers[req.url.split('/')[4].split('?')[0]] ?? null)));
+    await new Promise((yes, no) => zotero.on('error', no).listen(23119, '127.0.0.1', yes));
+    try {
+      await press('Import from Zotero');
+      await until('the new document', async () => (await count('.doc')) === before + 1);
+    } finally {
+      zotero.close();
+    }
+    const row = await js(`return [...document.querySelectorAll('.doc')].find((d) => d.textContent.includes('paper.pdf')).textContent`);
+    for (const part of ['From Zotero', 'Ada Fox · 2019', '#zoo', 'Dogs']) if (!row.includes(part)) throw new Error(`no "${part}" in ${row}`);
   });
 
   const merged = join(docs, 'merged-out.pdf');

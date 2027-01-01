@@ -1,5 +1,6 @@
 // Pure text handling for the writing pad.
 import type { Note } from '../pdf-write/types';
+import { madeAndEdited } from '../ui/time';
 
 /** Reading order: by page, then from the top of the page. */
 export const inReadingOrder = (a: Note, b: Note) => a.page - b.page || b.rects[0][3] - a.rects[0][3];
@@ -55,17 +56,18 @@ export function notesDocument(documents: NotedDocument[], format: 'md' | 'txt') 
   const heading = (level: number, text: string) => (md ? `${'#'.repeat(level)} ${text}` : level === 1 ? `${text}\n${'='.repeat(text.length)}` : `${text}:`);
   return documents
     .map(({ name, pad, notes }) => {
+      const dated = (n: Note) => (madeAndEdited(n) ? ` (${madeAndEdited(n)})` : '');
       const sorted = [...notes].sort(inReadingOrder);
       const highlights = sorted.filter((n) => n.kind !== 'comment');
       const comments = sorted.filter((n) => n.kind === 'comment');
       const parts = [heading(1, name)];
       if (pad.trim()) parts.push(heading(2, 'Notes'), pad.trim());
       if (highlights.length) {
-        parts.push(heading(2, 'Highlights'), highlights.map((n) => `- ${quoteBlock(n.quote, n.page)}`).join('\n'));
+        parts.push(heading(2, 'Highlights'), highlights.map((n) => `- ${quoteBlock(n.quote, n.page)}${dated(n)}`).join('\n'));
       }
       if (comments.length) {
         const item = (n: Note) =>
-          [`- p. ${n.page}: ${n.body.trim().replace(/\n/g, '\n  ')}`.trimEnd(), n.quote && `  ${md ? '> ' : ''}“${n.quote}”`]
+          [`- p. ${n.page}${dated(n)}: ${n.body.trim().replace(/\n/g, '\n  ')}`.trimEnd(), n.quote && `  ${md ? '> ' : ''}“${n.quote}”`]
             .filter(Boolean)
             .join('\n');
         parts.push(heading(2, 'Comments'), comments.map(item).join('\n'));

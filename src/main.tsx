@@ -18,4 +18,5 @@ platform.onFilesDropped(async (paths) => {
     await addFiles(paths);
   } else await openFiles(paths);
 });
+platform.onPinch((pinch) => window.dispatchEvent(new CustomEvent('pinch', { detail: pinch })));
 await openFiles(await platform.takePendingFiles());

@@ -1,6 +1,6 @@
 import type { Platform } from './types';
 
-export type { FileStamp, Platform } from './types';
+export type { FileStamp, Pinch, Platform, ZoteroLibrary } from './types';
 export let platform: Platform;
 
 export async function initPlatform() {

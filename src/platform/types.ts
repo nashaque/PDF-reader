@@ -4,6 +4,30 @@ export interface FileStamp {
   readOnly: boolean;
 }
 
+export interface Pinch {
+  /** Change of size since the last step. */
+  factor: number;
+  x: number;
+  y: number;
+}
+
+export interface ZoteroLibrary {
+  items: {
+    key: string;
+    path: string;
+    title: string;
+    authors: string;
+    year: string;
+    journal: string;
+    doi: string;
+    tags: string[];
+    collections: string[];
+  }[];
+  collections: { key: string; name: string; parent: string | null }[];
+  /** PDFs it lists that are not on this computer. */
+  absent: number;
+}
+
 /** Everything the UI needs from the operating system. */
 export interface Platform {
   pickPdfs(multiple: boolean): Promise<string[]>;
@@ -29,4 +53,10 @@ export interface Platform {
   /** Opens the system print dialog for the page's print styles. */
   print(): Promise<void>;
   setFullscreen(on: boolean): Promise<void>;
+  /** Trackpad pinches that the webview does not report itself. */
+  onPinch(handler: (pinch: Pinch) => void): void;
+  /** Opens one of the known search sites in the user's browser. */
+  openSearch(site: 'claude' | 'chatgpt' | 'google', text: string): Promise<void>;
+  /** The library of the Zotero app on this computer. */
+  zotero(): Promise<ZoteroLibrary>;
 }

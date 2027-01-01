@@ -164,8 +164,8 @@ test('the toolbar stays on one row and the menu closes with Esc', async ({ page 
   }
   const more = page.getByRole('button', { name: 'More actions' });
   await more.click();
-  const scroll = page.getByRole('button', { name: 'Scroll continuously' });
-  await expect(scroll).toHaveAttribute('aria-pressed', 'true');
+  const scroll = page.getByRole('button', { name: 'Place comment' });
+  await expect(scroll).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(scroll).toBeHidden();
   await expect(more).toBeFocused();

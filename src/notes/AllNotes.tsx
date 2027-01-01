@@ -7,6 +7,8 @@ import type { Note } from '../pdf-write/types';
 import { platform } from '../platform';
 import { inReadingOrder, notesDocument, type NotedDocument } from '../reader/pad';
 import { alertUser } from '../ui/dialog';
+import { when } from '../ui/time';
+import { NoteTime } from './shared';
 
 /** Documents that have anything written or marked, by name. */
 async function collect(): Promise<(NotedDocument & { doc: DocRecord })[]> {
@@ -66,6 +68,7 @@ export default function AllNotes() {
             <button aria-label={`Export ${d.name} notes as .txt`} onClick={() => void exportDocuments([d], `${d.name.replace(/\.pdf$/i, '')}-notes`, 'txt')}>.txt</button>
           </div>
           {d.pad && <p class="written">{d.pad}</p>}
+          {d.pad && when(d.doc.padUpdatedAt) && <p class="note-time">Edited {when(d.doc.padUpdatedAt)}</p>}
           <ul>
             {d.listed.map((note) => (
               <li key={note.id}>
@@ -73,6 +76,7 @@ export default function AllNotes() {
                   <span class="where">{note.kind === 'comment' ? 'Comment' : 'Highlight'} · p. {note.page}</span>
                   {note.quote && <q>{note.quote}</q>}
                   {note.body && <span class="body">{note.body}</span>}
+                  <NoteTime note={note} />
                 </button>
               </li>
             ))}

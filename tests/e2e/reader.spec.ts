@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openFile, pageBox, watchErrors } from './helpers';
+import { openFile, pageBox, watchErrors, setView } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -24,7 +24,7 @@ test('renders only nearby pages of a large document', async ({ page }) => {
 test('book mode shows the cover alone and then spreads', async ({ page }) => {
   const errors = watchErrors(page);
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Book' }).click();
+  await setView(page, 'Two pages');
   await expect(page.locator('.pdfViewer .page')).toHaveCount(1);
   const cover = (await pageBox(page, 1))!;
   const view = (await page.locator('.viewer-container').boundingBox())!;
@@ -44,7 +44,7 @@ test('book mode shows the cover alone and then spreads', async ({ page }) => {
 
 test('book mode falls back to single pages on a narrow window', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Book' }).click();
+  await setView(page, 'Two pages');
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect(page.locator('.pdfViewer .page')).toHaveCount(2);
   await page.setViewportSize({ width: 600, height: 800 });
@@ -55,12 +55,12 @@ test('book mode falls back to single pages on a narrow window', async ({ page })
 
 test('view mode is remembered per document', async ({ page }) => {
   await openFile(page, 'sample');
-  await page.getByRole('button', { name: 'Book' }).click();
+  await setView(page, 'Two pages');
   await openFile(page, 'second');
-  await expect(page.getByRole('button', { name: 'Single', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.reader.mode-reader')).toBeVisible();
   await page.reload();
   await openFile(page, 'sample');
-  await expect(page.getByRole('button', { name: 'Book' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.reader.mode-book')).toBeVisible();
 });
 
 test('zooms and finds text', async ({ page }) => {
@@ -85,7 +85,7 @@ test('the text layer lies exactly over the drawn page', async ({ page }) => {
   await expect.poll(gap).toBeLessThan(1.5);
   await page.getByRole('button', { name: 'Zoom in' }).click();
   await expect.poll(gap).toBeLessThan(1.5);
-  await page.getByRole('button', { name: 'Book' }).click();
+  await setView(page, 'Two pages');
   await expect.poll(gap).toBeLessThan(1.5);
 });
 
@@ -125,9 +125,9 @@ test('page and zoom are remembered, separately for each view mode', async ({ pag
   const chosen = (await zoom.locator('option:checked').textContent())!;
   await number.fill('4');
   await number.press('Enter');
-  await page.getByRole('button', { name: 'Book' }).click();
+  await setView(page, 'Two pages');
   await expect(zoom).toHaveValue('page-fit');
-  await page.getByRole('button', { name: 'Single' }).click();
+  await setView(page, 'One page');
   await expect(zoom.locator('option:checked')).toHaveText(chosen);
 
   // Writing to the database takes a moment; a reload must not cut it off.

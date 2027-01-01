@@ -3,7 +3,7 @@ import type { Note } from '../pdf-write/types';
 import { activeNote, editNote, freshComment, notes, removeNote } from '../reader/notes';
 import { inReadingOrder } from '../reader/pad';
 import { confirmAction } from '../ui/dialog';
-import { focusPanelClose, NoteColor, SidePanel } from './shared';
+import { focusPanelClose, NoteColor, NoteTime, SidePanel } from './shared';
 
 const focusViewer = () => document.querySelector<HTMLElement>('.viewer-container')?.focus({ preventScroll: true });
 
@@ -62,10 +62,13 @@ function Comment({ note, active, onReveal }: { note: Note; active: boolean; onRe
         }}
         onInput={(e) => editNote(note.id, { body: e.currentTarget.value })}
       />
-      <div class="card-actions">
+      <div class="card-foot">
+        <NoteTime note={note} />
+        <div class="card-actions">
         <button aria-label={`Jump to comment on page ${note.page}`} onClick={() => onReveal(note)}>Jump</button>
         <button aria-label={`Edit comment on page ${note.page}`} onClick={edit}>Edit</button>
         <button aria-label={`Delete comment on page ${note.page}`} onClick={() => void remove(note)}>Delete</button>
+        </div>
       </div>
     </li>
   );

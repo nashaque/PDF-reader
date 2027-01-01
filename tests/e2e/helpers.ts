@@ -23,3 +23,8 @@ export async function openFile(page: Page, name: string) {
 }
 
 export const pageBox = (page: Page, n: number) => page.locator(`.page[data-page-number="${n}"]`).boundingBox();
+
+export async function setView(page: Page, choice: string) {
+  await page.getByRole('button', { name: 'Page view' }).click();
+  await page.getByRole('button', { name: choice, exact: choice === 'One page' }).click();
+}

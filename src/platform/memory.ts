@@ -1,6 +1,6 @@
 // Browser stand-in for the desktop shell, used by `npm run dev` and the UI
 // tests. "Files" live in the Cache API so they survive a reload.
-import type { FileStamp, Platform } from './types';
+import type { FileStamp, Pinch, Platform, ZoteroLibrary } from './types';
 
 const CACHE = 'pdfr-files';
 const url = (path: string) => `/__files__/${encodeURIComponent(path)}`;
@@ -85,5 +85,15 @@ export const memoryPlatform: Platform = {
   async setFullscreen(on) {
     if (on) await document.documentElement.requestFullscreen?.().catch(() => {});
     else if (document.fullscreenElement) await document.exitFullscreen();
+  },
+  // The UI tests play the part of the desktop shell through these.
+  onPinch: (handler) => window.addEventListener('test-pinch', (e) => handler((e as CustomEvent<Pinch>).detail)),
+  async openSearch(site, text) {
+    window.dispatchEvent(new CustomEvent('test-search', { detail: { site, text } }));
+  },
+  async zotero() {
+    const library = (window as { testZotero?: ZoteroLibrary }).testZotero;
+    if (!library) throw new Error('Zotero is not answering. Open Zotero on this computer and try again.');
+    return library;
   },
 };

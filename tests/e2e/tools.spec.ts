@@ -64,6 +64,8 @@ test('signs by drawing and by typing', async ({ page }) => {
   // Measured against the page preview, which may itself still move on screen.
   const height = () => box.evaluate((el) => el.getBoundingClientRect().top - el.parentElement!.getBoundingClientRect().top);
   await box.focus();
+  // The preview has no height until its page is drawn.
+  await expect.poll(height).toBeGreaterThan(0);
   const before = await height();
   await page.keyboard.press('Shift+ArrowUp');
   await expect.poll(height).toBeLessThan(before);

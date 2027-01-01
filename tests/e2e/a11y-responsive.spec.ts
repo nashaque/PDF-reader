@@ -45,7 +45,13 @@ for (const size of SIZES) {
     expect(viewer.height).toBeGreaterThan(size.height * 0.4);
     await page.getByRole('button', { name: /^Comments/ }).click();
     expect(await clipped(page)).toEqual([]);
-    await page.getByRole('button', { name: 'Close comments panel' }).click();
+    await page.getByRole('button', { name: 'Side panel', exact: true }).click();
+    await page.getByRole('group', { name: 'Pages of this PDF' }).waitFor();
+    await page.getByRole('button', { name: 'Close side panel' }).click();
+    // In a narrow window the side panel took the comments' place.
+    const comments = page.getByRole('button', { name: 'Close comments panel' });
+    if (size.width > 760) await comments.click();
+    await expect(comments).toHaveCount(0);
     await page.getByRole('button', { name: 'All notes' }).click();
     await page.getByRole('searchbox', { name: 'Search all notes' }).waitFor();
     expect(await clipped(page)).toEqual([]);
@@ -75,6 +81,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await page.getByLabel('Notes for this PDF').fill('Something');
     expect(await scan(page), 'notes').toEqual([]);
+    await page.getByRole('button', { name: 'Side panel', exact: true }).click();
+    await page.getByRole('group', { name: 'Pages of this PDF' }).locator('canvas').first().waitFor();
+    expect(await scan(page), 'small pages').toEqual([]);
+    await openFile(page, 'paper');
+    await page.getByRole('button', { name: 'Contents', exact: true }).click();
+    await page.getByRole('button', { name: '2 Results' }).waitFor();
+    expect(await scan(page), 'contents').toEqual([]);
+    await page.getByRole('button', { name: 'Page view' }).click();
+    expect(await scan(page), 'page view').toEqual([]);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Close side panel' }).click();
     await page.getByRole('button', { name: /^Comments/ }).click();
     await page.getByRole('button', { name: 'Comment on this page' }).click();
     await page.getByRole('button', { name: 'Highlight', exact: true }).click();

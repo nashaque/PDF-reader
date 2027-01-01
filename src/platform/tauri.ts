@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { FileStamp, Platform } from './types';
+import type { FileStamp, Pinch, Platform } from './types';
 
 export const tauriPlatform: Platform = {
   pickPdfs: (multiple) => invoke('pick_pdfs', { multiple }),
@@ -24,4 +24,7 @@ export const tauriPlatform: Platform = {
     }),
   print: () => invoke('print_page'),
   setFullscreen: (on) => getCurrentWindow().setFullscreen(on),
+  onPinch: (handler) => void listen<Pinch>('pinch', (e) => handler(e.payload)),
+  openSearch: (site, text) => invoke('open_search', { site, text }),
+  zotero: () => invoke('zotero_library'),
 };

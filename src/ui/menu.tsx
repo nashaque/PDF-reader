@@ -2,8 +2,8 @@ import type { Signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 
-/** A "⋯" button that shows the less-used actions. Choosing one closes it. */
-export function MoreMenu({ open, label = 'More actions', children }: { open: Signal<boolean>; label?: string; children: ComponentChildren }) {
+/** A "⋯" button, or one with another face, that shows the less-used actions. Choosing one closes it. */
+export function MoreMenu({ open, label = 'More actions', face, children }: { open: Signal<boolean>; label?: string; face?: ComponentChildren; children: ComponentChildren }) {
   const ref = useRef<HTMLSpanElement>(null);
   const button = () => ref.current!.querySelector('button')!;
 
@@ -35,9 +35,11 @@ export function MoreMenu({ open, label = 'More actions', children }: { open: Sig
   return (
     <span class="more" ref={ref}>
       <button aria-label={label} title={label} aria-expanded={open.value} onClick={() => (open.value = !open.value)}>
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 12h.01M12 12h.01M19 12h.01" />
-        </svg>
+        {face ?? (
+          <svg class="icon dots" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12h.01M12 12h.01M19 12h.01" />
+          </svg>
+        )}
       </button>
       {open.value && (
         <div

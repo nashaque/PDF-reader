@@ -1,11 +1,11 @@
 // Writing notes into the PDF file.
 import { signal } from '@preact/signals';
 import { openInReader } from '../app';
-import { docByPath, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
+import { docByPath, getDoc, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
 import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
 import { alertUser, choose, confirmAction } from '../ui/dialog';
-import { flushPad, notes, pad } from './notes';
+import { flushPad, notes, pad, padTime } from './notes';
 import { documentOptions, fingerprintOf, pdfjsLib } from './pdfjs';
 import { exclusive, session, updateDoc, type Session } from './session';
 import { renameTab, tabs } from './tabs';
@@ -110,18 +110,24 @@ async function saveCopy(open: Session): Promise<boolean> {
   const { stamp, unsaved, fingerprint } = await writeNotes(open.doc.path, path);
   // The new file takes over; the original keeps what it had on disk.
   const latest = session.value!.doc;
+  const stored = await getDoc(open.doc.id);
   const doc: DocRecord = {
     ...(existing ?? newDoc(path, fileName(path))),
+    // It is the same document, so what was typed about it goes along.
+    ...(!existing?.details && { details: stored?.details, typed: stored?.typed, looked: stored?.looked }),
     categoryIds: existing?.categoryIds ?? latest.categoryIds,
     fingerprint,
     viewMode: latest.viewMode,
     pageFlow: latest.pageFlow,
     scale: latest.scale,
+    bookFlow: latest.bookFlow,
     bookScale: latest.bookScale,
+    gridScale: latest.gridScale,
     lastPage: latest.lastPage,
     openedAt: Date.now(),
     stamp,
     pad: pad.value,
+    padUpdatedAt: padTime.value,
     // Includes anything typed while the copy was being written.
     dirty: unsaved(),
   };

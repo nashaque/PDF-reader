@@ -11,11 +11,15 @@ export const COLORS = [
   ['#8ee08a', 'Green'],
   ['#8cc8ff', 'Blue'],
   ['#ff9ec4', 'Pink'],
+  ['#ffa64d', 'Orange'],
+  ['#c4a1ff', 'Purple'],
 ];
 
 export const notes = signal<Note[]>([]);
 /** The document's free writing. */
 export const pad = signal('');
+/** When it was last written in, if that is known. */
+export const padTime = signal(0);
 export const activeNote = signal<string | null>(null);
 const lastPanel = localStorage.getItem('panel');
 /** Which side panel is open. A narrow window starts without one over the page. */
@@ -44,7 +48,7 @@ function changed() {
 
 /** True between a keystroke and the draft reaching the database. */
 export const padPending = signal(false);
-let draft: { id: string; text: string } | undefined;
+let draft: { id: string; text: string; at: number } | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** Writes any waiting draft now. Call before leaving the document or the app. */
@@ -52,13 +56,14 @@ export async function flushPad() {
   clearTimeout(timer);
   const waiting = draft;
   draft = undefined;
-  if (waiting) await patchDoc(waiting.id, { pad: waiting.text });
+  if (waiting) await patchDoc(waiting.id, { pad: waiting.text, padUpdatedAt: waiting.at });
   if (!draft) padPending.value = false;
 }
 
 export function editPad(text: string) {
   pad.value = text;
-  draft = { id: session.value!.doc.id, text };
+  padTime.value = Date.now();
+  draft = { id: session.value!.doc.id, text, at: padTime.value };
   padPending.value = true;
   clearTimeout(timer);
   timer = setTimeout(() => void flushPad(), 500);

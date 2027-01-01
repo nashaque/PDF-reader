@@ -11,6 +11,7 @@ const { EventBus, PDFFindController, PDFLinkService, PDFViewer } = viewerModule;
 
 // Values of pdf.js's ScrollMode and SpreadMode enums.
 const SCROLL_VERTICAL = 0;
+const SCROLL_WRAPPED = 2;
 const SCROLL_PAGE = 3;
 const SPREAD_NONE = 0;
 /** Pairs start on even pages, so page 1 (the cover) is shown alone. */
@@ -25,6 +26,10 @@ const CANVAS_BUDGET = 240 << 20;
 const MAX_PAGE_PIXELS = 1 << 23;
 /** How long the size must hold still before pages are drawn to fit it. */
 const RESIZE_PAUSE = 100;
+/** While zooming, pages are only stretched; they are redrawn after this pause. */
+const ZOOM_PAUSE = 250;
+const MIN_SCALE = 0.1;
+const MAX_SCALE = 10;
 /** Background work waits until scrolling has stopped for this long. */
 const SCROLL_PAUSE = 150;
 
@@ -55,9 +60,14 @@ export class PdfView {
   private ready = false;
   private lastWheel = 0;
   private lastScroll = 0;
+  /** Zooming asked for since the last frame, and the exact scale it leads to. */
+  private pending?: { factor: number; x: number; y: number };
+  private exactScale = 0;
+  private ctrlHeld = false;
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private width: number;
   private pdf: PDFDocumentProxy;
+  private links: InstanceType<typeof PDFLinkService>;
   private notes: Note[] = [];
   private activeNote: string | null = null;
   onSelectNote: (id: string) => void = () => {};
@@ -71,7 +81,7 @@ export class PdfView {
     this.pdf = pdf;
     this.settings = { ...settings };
     this.width = container.clientWidth;
-    const linkService = new PDFLinkService({ eventBus: this.eventBus });
+    const linkService = (this.links = new PDFLinkService({ eventBus: this.eventBus }));
     // A document must not be able to navigate the app window elsewhere.
     linkService.externalLinkEnabled = false;
     const findController = new PDFFindController({ eventBus: this.eventBus, linkService });
@@ -126,6 +136,11 @@ export class PdfView {
     this.observer.observe(container);
     container.addEventListener('scroll', () => (this.lastScroll = performance.now()), { passive: true, signal: this.abort.signal });
     container.addEventListener('wheel', (e) => this.onWheel(e), { passive: false, signal: this.abort.signal });
+    const { signal } = this.abort;
+    const held = (e: KeyboardEvent) => (this.ctrlHeld = e.ctrlKey);
+    window.addEventListener('keydown', held, { signal, capture: true });
+    window.addEventListener('keyup', held, { signal, capture: true });
+    window.addEventListener('blur', () => (this.ctrlHeld = false), { signal });
   }
 
   /** Keeps drawing further ahead, in the direction of reading, while idle. */
@@ -155,9 +170,10 @@ export class PdfView {
     let bytes = this.canvasBytes();
     if (bytes <= CANVAS_BUDGET) return;
     const here = this.viewer.currentPageNumber;
+    const visible = this.visiblePages();
     const drawn = [...this.container.querySelectorAll<HTMLElement>('.page')]
       .map((div) => ({ page: Number(div.dataset.pageNumber), canvas: div.querySelector('canvas') }))
-      .filter((p) => p.canvas && Math.abs(p.page - here) > 2)
+      .filter((p) => p.canvas && Math.abs(p.page - here) > 2 && !visible.has(p.page))
       .sort((a, b) => Math.abs(b.page - here) - Math.abs(a.page - here));
     for (const { page, canvas } of drawn) {
       if (bytes <= CANVAS_BUDGET) break;
@@ -180,6 +196,30 @@ export class PdfView {
       if (!view.pdfPage) view.setPdfPage(page);
       if (i % 20 === 0) await this.idle();
     }
+  }
+
+  private visiblePages(): Set<number> {
+    return (this.viewer as any)._getVisiblePages().ids;
+  }
+
+  isLoaded(page: number) {
+    return !!this.container.querySelector(`.page[data-page-number="${page}"] canvas`);
+  }
+
+  /** Resolves when nothing on screen is waiting to be drawn and scrolling has stopped. */
+  async atRest() {
+    const queue = (this.viewer as any).renderingQueue;
+    const busy = () => [...this.visiblePages()].some((n) => !queue.isViewFinished(this.pageView(n)));
+    await this.idle();
+    while (!this.abort.signal.aborted && busy()) {
+      await new Promise((r) => setTimeout(r, 60));
+      await this.idle();
+    }
+  }
+
+  /** Follows a link or contents entry of the PDF itself. */
+  goTo(dest: unknown) {
+    void this.links.goToDestination(dest as string);
   }
 
   /** Resolves when the window has time to spare and is not being scrolled. */
@@ -208,7 +248,7 @@ export class PdfView {
   }
 
   get paged() {
-    return this.settings.viewMode === 'book' || this.settings.pageFlow === 'single';
+    return this.settings.pageFlow === 'single' && this.settings.viewMode !== 'grid';
   }
 
   update(change: Partial<ViewSettings>) {
@@ -218,7 +258,7 @@ export class PdfView {
 
   private applyLayout() {
     const page = this.viewer.currentPageNumber;
-    const scrollMode = this.paged ? SCROLL_PAGE : SCROLL_VERTICAL;
+    const scrollMode = this.settings.viewMode === 'grid' ? SCROLL_WRAPPED : this.paged ? SCROLL_PAGE : SCROLL_VERTICAL;
     const spreadMode = this.spread ? SPREAD_EVEN : SPREAD_NONE;
     if (this.viewer.scrollMode !== scrollMode) this.viewer.scrollMode = scrollMode;
     if (this.viewer.spreadMode !== spreadMode) this.viewer.spreadMode = spreadMode;
@@ -240,15 +280,10 @@ export class PdfView {
   private onWheel(e: WheelEvent) {
     if (e.ctrlKey) {
       e.preventDefault();
-      // Proportional, so a trackpad pinch does not leap.
-      const delta = e.deltaMode === 0 ? e.deltaY : e.deltaY * 30;
-      if (delta) {
-        this.viewer.updateScale({
-          scaleFactor: Math.exp(-Math.max(-100, Math.min(100, delta)) / 500),
-          origin: [e.clientX, e.clientY],
-        });
-        this.settings.scale = String(this.viewer.currentScale);
-      }
+      const delta = Math.max(-100, Math.min(100, e.deltaMode === 0 ? e.deltaY : e.deltaY * 30));
+      // A trackpad pinch arrives as a wheel with Ctrl that nobody is pressing,
+      // in steps that say exactly how far the fingers moved.
+      if (delta) this.zoomBy(Math.exp(-delta / (this.ctrlHeld ? 500 : 100)), e.clientX, e.clientY);
       return;
     }
     if (!this.paged || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
@@ -257,6 +292,30 @@ export class PdfView {
     if (e.timeStamp - this.lastWheel < 300) return;
     this.lastWheel = e.timeStamp;
     this.turn(e.deltaY > 0 ? 1 : -1);
+  }
+
+  /** Zooms around a point. Steps are gathered and applied once per frame. */
+  zoomBy(factor: number, x: number, y: number) {
+    if (!this.ready || !(factor > 0) || !Number.isFinite(factor)) return;
+    if (this.pending) {
+      this.pending = { factor: this.pending.factor * factor, x, y };
+      return;
+    }
+    this.pending = { factor, x, y };
+    requestAnimationFrame(() => {
+      const { factor, x, y } = this.pending!;
+      this.pending = undefined;
+      if (this.abort.signal.aborted) return;
+      const now = this.viewer.currentScale;
+      // pdf.js rounds to whole percents, which would swallow every small step,
+      // so the exact value is kept here for as long as nothing else zooms.
+      const from = Math.abs(this.exactScale - now) <= 0.0051 ? this.exactScale : now;
+      this.exactScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, from * factor));
+      const next = Math.round(this.exactScale * 100) / 100;
+      if (next === now) return;
+      this.viewer.updateScale({ scaleFactor: next / now, origin: [x, y], drawingDelay: ZOOM_PAUSE });
+      this.settings.scale = String(this.viewer.currentScale);
+    });
   }
 
   /** Whether there is nothing left to scroll towards this side. */

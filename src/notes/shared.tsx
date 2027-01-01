@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import type { Note } from '../pdf-write/types';
 import { COLORS, editNote, panel } from '../reader/notes';
 import { rememberedSize } from '../ui/drag-size';
+import { madeAndEdited } from '../ui/time';
 
 const width = rememberedSize('panel-width', 320, 260, 640);
 
@@ -39,6 +40,9 @@ export const NoteColor = ({ note }: { note: Note }) => (
     onPick={(color) => editNote(note.id, { color })}
   />
 );
+
+/** When the note was made, at the foot of its card. */
+export const NoteTime = ({ note }: { note: Note }) => <span class="note-time">{madeAndEdited(note)}</span>;
 
 export const focusPanelClose = () => document.querySelector<HTMLElement>('.panel-close')?.focus();
 

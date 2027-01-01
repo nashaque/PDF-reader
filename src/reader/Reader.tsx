@@ -12,11 +12,14 @@ import { activeNote, addNote, color, insertQuote, notes, pad, panel, setColor } 
 import { printDocument } from './print';
 import { save, saveAs, saving } from './save';
 import { alertUser } from '../ui/dialog';
-import type { DocRecord } from '../db/db';
+import type { DocRecord, PageFlow, ViewMode } from '../db/db';
+import type { Pinch } from '../platform';
 import type { Note } from '../pdf-write/types';
 import { loading, pageDrawn, remember, session, updateDoc, type Session } from './session';
+import { ask, askEnabled, askSite, setAskEnabled, SITES, type Site } from './ask';
+import { sidebar, toggleSidebar } from './sidebar-state';
 import { TabBar, useTabKeys } from './TabBar';
-import { tabs } from './tabs';
+import { closed, reopenTab, tabs } from './tabs';
 import { PdfView } from './view';
 
 const page = signal(1);
@@ -52,7 +55,7 @@ async function openFromDialog() {
 const ZOOMS = [
   ['auto', 'Auto'],
   ['page-width', 'Page width'],
-  ['page-fit', 'Whole page'],
+  ['page-fit', 'Fit to screen'],
   ['0.75', '75%'],
   ['1', '100%'],
   ['1.25', '125%'],
@@ -80,6 +83,11 @@ export default function Reader() {
         <div class="empty">
           <p>{loading.value ? 'Opening…' : tabs.value.length ? 'Choose a tab, or open another PDF.' : 'No document is open.'}</p>
           <button class="primary" onClick={openFromDialog}>Open a PDF</button>
+          {closed.value.length > 0 && (
+            <button onClick={() => void reopenTab()}>
+              {closed.value[0].length > 1 ? `Reopen ${closed.value[0].length} closed tabs` : 'Reopen closed tab'}
+            </button>
+          )}
           <p class="hint">You can also drop a PDF onto the window.</p>
         </div>
       )}
@@ -94,7 +102,9 @@ const ICONS = {
   next: 'M10 6l6 6-6 6',
   zoomOut: 'M5 12h14',
   zoomIn: 'M5 12h14M12 5v14',
-  single: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
+  sidebar: 'M3 4h18v16H3zM9 4v16M5 8h2M5 12h2',
+  reader: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
+  grid: 'M4 3h7v8H4zM13 3h7v8h-7zM4 13h7v8H4zM13 13h7v8h-7z',
   book: 'M12 6c-2-1.5-5-2-9-1.5v14c4-.5 7 0 9 1.500 2-1.500 5-2 9-1.500v-14c-4-.5-7 0-9 1.500zM12 6v14',
   highlight: 'M9 11l5-7 6 4-5 7zM9 11l-2 5 3 2 5-3M7 16l-3 3h5l1-1M4 22h16',
   save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-6h10v6',
@@ -130,9 +140,16 @@ function PanelButton({ id }: { id: 'notes' | 'comments' }) {
   );
 }
 
-const scaleOf = (doc: DocRecord) => (doc.viewMode === 'book' ? (doc.bookScale ?? 'page-fit') : doc.scale);
-const scalePatch = (scale: string) =>
-  session.value?.doc.viewMode === 'book' ? { bookScale: scale } : { scale };
+// Each layout has its own zoom.
+const scaleOf = (doc: DocRecord) =>
+  doc.viewMode === 'book' ? (doc.bookScale ?? 'page-fit') : doc.viewMode === 'grid' ? (doc.gridScale ?? '0.5') : doc.scale;
+const scalePatch = (scale: string) => {
+  const mode = session.value?.doc.viewMode;
+  return mode === 'book' ? { bookScale: scale } : mode === 'grid' ? { gridScale: scale } : { scale };
+};
+/** Two pages turn like a book unless asked to scroll; many pages always scroll. */
+const flowOf = (doc: DocRecord): PageFlow =>
+  doc.viewMode === 'book' ? (doc.bookFlow ?? 'single') : doc.viewMode === 'grid' ? 'continuous' : doc.pageFlow;
 
 // Whatever changes while reading lives in these small components, so that only
 // they are redrawn, not the whole toolbar and page area.
@@ -181,6 +198,35 @@ function ZoomControl({ view, onScale }: { view: ViewRef; onScale: (scale: string
   );
 }
 
+const LAYOUTS: [ViewMode, string][] = [
+  ['reader', 'One page'],
+  ['book', 'Two pages'],
+  ['grid', 'Multiple pages'],
+];
+
+function ViewMenu({ doc, onScale }: { doc: DocRecord; onScale: (scale: string) => void }) {
+  const open = useSignal(false);
+  const flow = flowOf(doc);
+  const setFlow = (to: PageFlow) => updateDoc(doc.viewMode === 'book' ? { bookFlow: to } : { pageFlow: to });
+  return (
+    <MoreMenu open={open} label="Page view" face={<Icon name={doc.viewMode} />}>
+      <span class="menu-title">Layout</span>
+      {LAYOUTS.map(([id, label]) => (
+        <button key={id} aria-pressed={doc.viewMode === id} onClick={() => updateDoc({ viewMode: id })}>
+          <Icon name={id} /> {label}
+        </button>
+      ))}
+      <span class="menu-title">Scrolling</span>
+      <button aria-pressed={flow === 'continuous'} disabled={doc.viewMode === 'grid'} onClick={() => setFlow('continuous')}>Continuous</button>
+      <button aria-pressed={flow === 'single'} disabled={doc.viewMode === 'grid'} onClick={() => setFlow('single')}>One page at a time</button>
+      <span class="menu-title">Size</span>
+      <button aria-pressed={zoomSetting.value === 'page-fit'} onClick={() => onScale('page-fit')}>
+        <Icon name="full" /> Fit to screen <kbd>Ctrl+9</kbd>
+      </button>
+    </MoreMenu>
+  );
+}
+
 function FindBar({ view, query, onClose }: { view: ViewRef; query: Signal<string>; onClose: () => void }) {
   return (
     <form
@@ -211,7 +257,8 @@ function FindBar({ view, query, onClose }: { view: ViewRef; query: Signal<string
   );
 }
 
-function SelectionMenu({ onMark }: { onMark: (kind: 'highlight' | 'quote' | 'comment') => void }) {
+function SelectionMenu({ onMark, onAsk }: { onMark: (kind: 'highlight' | 'quote' | 'comment') => void; onAsk: (site: Site) => void }) {
+  const others = useSignal(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const at = selectionMenu.value;
 
@@ -220,11 +267,20 @@ function SelectionMenu({ onMark }: { onMark: (kind: 'highlight' | 'quote' | 'com
     const menu = menuRef.current;
     if (!menu || !at) return;
     const area = menu.parentElement!;
-    const above = at.above - menu.offsetHeight - 6;
-    menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - menu.offsetWidth - 4))}px`;
-    // Above the line, or below it when there is no room.
-    menu.style.top = `${Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4))}px`;
-  }, [at]);
+    const place = () => {
+      const above = at.above - menu.offsetHeight - 6;
+      menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - menu.offsetWidth - 4))}px`;
+      // Above the line, or below it when there is no room.
+      menu.style.top = `${Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4))}px`;
+    };
+    place();
+    // Opening a panel makes the page area narrower.
+    const observer = new ResizeObserver(place);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [at, askEnabled.value, askSite.value]);
+  // The list of sites belongs to one selection.
+  useEffect(() => void (others.value = false), [at]);
 
   if (!at) return null;
   return (
@@ -238,6 +294,16 @@ function SelectionMenu({ onMark }: { onMark: (kind: 'highlight' | 'quote' | 'com
       />
       <button onClick={() => onMark('quote')}>Quote to note</button>
       <button onClick={() => onMark('comment')}>Comment on selection</button>
+      {askEnabled.value && (
+        <span class="group">
+          <button title="Opens in your browser" onClick={() => onAsk(askSite.value)}>Ask {SITES.find(([id]) => id === askSite.value)![1]}</button>
+          <MoreMenu open={others} label="Ask another" face="▾">
+            {SITES.map(([id, name]) => (
+              <button key={id} onClick={() => onAsk(id)}>Ask {name}</button>
+            ))}
+          </MoreMenu>
+        </span>
+      )}
     </div>
   );
 }
@@ -262,6 +328,17 @@ function FullscreenPills({ pages, scrolling, dismissed }: { pages: number; scrol
   );
 }
 
+let Side: typeof import('./Sidebar').default | undefined;
+/** The left panel's code, fetched the first time it is opened. */
+function useSideComponent() {
+  const ready = useSignal(!!Side);
+  const open = !!sidebar.value;
+  useEffect(() => {
+    if (open && !Side) void import('./Sidebar').then((m) => ((Side = m.default), (ready.value = true)));
+  }, [open]);
+  return open && ready.value ? Side : undefined;
+}
+
 function DocumentView({ open }: { open: Session }) {
   const { doc, pdf } = open;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -269,6 +346,7 @@ function DocumentView({ open }: { open: Session }) {
   const chromeRef = useRef<HTMLDivElement>(null);
   const findOpen = useSignal(false);
   const moreOpen = useSignal(false);
+  const Side = useSideComponent();
   const nearTop = useSignal(false);
   const pillDismissed = useSignal(false);
   const scrolling = useSignal(false);
@@ -279,7 +357,7 @@ function DocumentView({ open }: { open: Session }) {
     const view = new PdfView(
       containerRef.current!,
       pdf,
-      { viewMode: doc.viewMode, pageFlow: doc.pageFlow, scale: scaleOf(doc), page: doc.lastPage },
+      { viewMode: doc.viewMode, pageFlow: flowOf(doc), scale: scaleOf(doc), page: doc.lastPage },
       {
         onReady: () => containerRef.current?.focus({ preventScroll: true }),
         onDrawn: pageDrawn,
@@ -300,7 +378,13 @@ function DocumentView({ open }: { open: Session }) {
     view.onSelectNote = showNote;
     const stopDrawing = effect(() => view.setNotes(notes.value, activeNote.value));
     tool.value = highlighterOn() ? 'highlight' : 'none';
+    const onPinch = (e: Event) => {
+      const { factor, x, y } = (e as CustomEvent<Pinch>).detail;
+      if (containerRef.current?.contains(document.elementFromPoint(x, y))) view.zoomBy(factor, x, y);
+    };
+    window.addEventListener('pinch', onPinch);
     return () => {
+      window.removeEventListener('pinch', onPinch);
       stopDrawing();
       selectionMenu.value = null;
       viewRef.current = null;
@@ -311,8 +395,8 @@ function DocumentView({ open }: { open: Session }) {
   useEffect(() => {
     // Each view mode has its own zoom.
     zoomSetting.value = scaleOf(doc);
-    viewRef.current?.update({ viewMode: doc.viewMode, pageFlow: doc.pageFlow, scale: scaleOf(doc) });
-  }, [doc.viewMode, doc.pageFlow]);
+    viewRef.current?.update({ viewMode: doc.viewMode, pageFlow: flowOf(doc), scale: scaleOf(doc) });
+  }, [doc.viewMode, flowOf(doc)]);
 
   // The app's own annotations are drawn by the overlay once they have been read.
   useEffect(() => viewRef.current?.hideAnnotations(open.hidden), [open.hidden]);
@@ -358,6 +442,12 @@ function DocumentView({ open }: { open: Session }) {
 
   const quoteSelection = () => {
     if (!markSelection('quote')) void alertUser('Select some text on a page first.');
+  };
+
+  const askAbout = (site: Site) => {
+    const text = (viewRef.current?.selection() ?? []).map((part) => part.text).join(' ');
+    selectionMenu.value = null;
+    void ask(site, text);
   };
 
   const commentHere = async () => {
@@ -477,6 +567,8 @@ function DocumentView({ open }: { open: Session }) {
       if (mod && (e.key === '=' || e.key === '+')) return handled(), view.zoom(1);
       if (mod && e.key === '-') return handled(), view.zoom(-1);
       if (mod && e.key === '0') return handled(), setScale('auto');
+      if (mod && e.key === '9') return handled(), setScale('page-fit');
+      if (e.key === 'F4' && !e.altKey && !mod) return handled(), void toggleSidebar();
       if (e.key === 'F11') return handled(), void setFullscreen(!fullscreen.value);
       if (e.key === 'Escape') {
         if (tool.value !== 'none' || selectionMenu.value) {
@@ -485,7 +577,7 @@ function DocumentView({ open }: { open: Session }) {
           return handled();
         }
         if (findOpen.value) return handled(), hideFind();
-        if ((e.target as HTMLElement).closest('.toolbar, .panel')) {
+        if ((e.target as HTMLElement).closest('.toolbar, .panel, .side-panel')) {
           return handled(), containerRef.current?.focus({ preventScroll: true });
         }
         if (fullscreen.value) return handled(), void setFullscreen(false);
@@ -511,6 +603,9 @@ function DocumentView({ open }: { open: Session }) {
   return (
     <div class={`reader mode-${doc.viewMode}${fullscreen.value ? ' is-fullscreen' : ''}`} onPointerMove={fullscreen.value ? onPointerMove : undefined}>
       <div ref={chromeRef} class={toolbarClass} role="toolbar" aria-label="Document">
+        <button aria-label="Side panel" title="Pages and contents (F4)" aria-pressed={!!sidebar.value} onClick={toggleSidebar}>
+          <Icon name="sidebar" />
+        </button>
         <button aria-label="Open" title="Open a PDF" onClick={openFromDialog}>
           <Icon name="open" />
         </button>
@@ -526,14 +621,7 @@ function DocumentView({ open }: { open: Session }) {
         <PageNav view={viewRef} pages={pdf.numPages} />
         <ZoomControl view={viewRef} onScale={setScale} />
 
-        <span class="group" role="group" aria-label="View mode">
-          <button aria-label="Single" title="One page at a time across" aria-pressed={doc.viewMode === 'reader'} onClick={() => updateDoc({ viewMode: 'reader' })}>
-            <Icon name="single" />
-          </button>
-          <button aria-label="Book" title="Two pages, like a book" aria-pressed={doc.viewMode === 'book'} onClick={() => updateDoc({ viewMode: 'book' })}>
-            <Icon name="book" />
-          </button>
-        </span>
+        <ViewMenu doc={doc} onScale={setScale} />
 
         <span class="group">
           <button aria-label="Highlight" title="Highlight (H)" disabled={!open.ready} aria-pressed={tool.value === 'highlight'} onPointerDown={(e) => e.preventDefault()} onClick={toggleHighlightTool}>
@@ -572,16 +660,9 @@ function DocumentView({ open }: { open: Session }) {
             <button disabled={!open.ready} aria-pressed={tool.value === 'comment'} onClick={() => (tool.value = tool.value === 'comment' ? 'none' : 'comment')}>
               Place comment
             </button>
-            {doc.viewMode === 'reader' && (
-              <button
-                aria-pressed={doc.pageFlow === 'continuous'}
-                onClick={() => updateDoc({ pageFlow: doc.pageFlow === 'continuous' ? 'single' : 'continuous' })}
-              >
-                Scroll continuously
-              </button>
-            )}
             <button disabled={saving.value || !open.ready} onClick={() => void saveAs()}>Save as…</button>
             <button onClick={() => void printDocument()}>Print…</button>
+            <button aria-pressed={askEnabled.value} onClick={() => setAskEnabled(!askEnabled.value)}>Offer Ask on selected text</button>
           </MoreMenu>
         </span>
       </div>
@@ -591,11 +672,12 @@ function DocumentView({ open }: { open: Session }) {
       {fullscreen.value && <EdgeCue nearTop={nearTop} />}
 
       <div class="stage">
+        {Side && <Side pdf={pdf} view={viewRef} page={page} />}
         <div class={`viewport tool-${tool.value}`}>
           <div ref={containerRef} class="viewer-container" onClick={onPageClick} onPointerUp={onSelectionEnd} onKeyUp={(e) => e.shiftKey && onSelectionEnd()} onScroll={onScroll} tabIndex={0} aria-label={`Pages of ${doc.name}`} role="region">
             <div class="pdfViewer" />
           </div>
-          <SelectionMenu onMark={markSelection} />
+          <SelectionMenu onMark={markSelection} onAsk={askAbout} />
           {tool.value === 'comment' && <p class="tool-hint" role="status">Click on a page to place the comment.</p>}
           {!open.ready && (
             <div class="status-pill" role="status">

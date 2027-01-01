@@ -43,7 +43,7 @@ test('the All notes tab lists, searches, exports and opens at the page', async (
       }
       return '';
     });
-  await expect.poll(saved).toContain('- p. 3: Ask about the budget');
+  await expect.poll(saved).toMatch(/- p\. 3 \(.+\): Ask about the budget/);
   expect(await saved()).toContain('# sample.pdf');
 
   await doc.getByRole('button', { name: /Comment · p\. 3/ }).click();

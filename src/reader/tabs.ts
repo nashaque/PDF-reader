@@ -19,6 +19,42 @@ export const tabs = signal<Tab[]>([]);
 /** The tab being switched to, until its document is shown. */
 export const switching = signal<string | null>(null);
 
+/** Closed tabs, newest first; tabs closed together are one entry. Survives a restart. */
+const CLOSED = 'closed-tabs';
+const MAX_CLOSED = 20;
+function storedClosed(): string[][] {
+  try {
+    const found: unknown = JSON.parse(localStorage.getItem(CLOSED) ?? '[]');
+    if (!Array.isArray(found)) return [];
+    return found.filter((g) => Array.isArray(g) && g.length && g.every((p) => typeof p === 'string')).slice(0, MAX_CLOSED);
+  } catch {
+    return [];
+  }
+}
+export const closed = signal(storedClosed());
+
+function setClosed(groups: string[][]) {
+  closed.value = groups.filter((g) => g.length).slice(0, MAX_CLOSED);
+  localStorage.setItem(CLOSED, JSON.stringify(closed.value));
+}
+
+/** Takes files out of the list: reopened, or removed from the library. */
+export const forgetClosed = (paths: string[]) => setClosed(closed.peek().map((g) => g.filter((p) => !paths.includes(p))));
+
+const rememberClosed = (paths: string[]) => {
+  forgetClosed(paths);
+  setClosed([paths, ...closed.peek()]);
+};
+
+/** Brings back what was closed last, or the file asked for. */
+export async function reopenTab(path?: string) {
+  const paths = path ? [path] : closed.peek()[0];
+  if (!paths?.length) return;
+  forgetClosed(paths);
+  addTabs(paths);
+  await activate(paths[0]);
+}
+
 export const activePath = () => switching.value ?? session.value?.doc.path;
 
 const patch = (path: string, change: Partial<Tab>) => {
@@ -35,6 +71,7 @@ effect(() => {
 
 /** Adds tabs for files that have none yet, without loading them. */
 export function addTabs(paths: string[]) {
+  if (closed.peek().some((g) => g.some((p) => paths.includes(p)))) forgetClosed(paths);
   for (const path of paths) {
     if (tabs.peek().some((t) => t.path === path)) continue;
     tabs.value = [...tabs.peek(), { path, name: fileName(path), dirty: false }];
@@ -101,6 +138,7 @@ export async function closeTab(path: string) {
   if (index < 0) return;
   const front = activePath() === path;
   dropTab(path);
+  rememberClosed([path]);
   if (!front) return;
   latest++;
   switching.value = null;
@@ -108,6 +146,19 @@ export async function closeTab(path: string) {
   // The neighbour takes its place.
   const next = tabs.peek()[Math.min(index, tabs.peek().length - 1)];
   if (next) await activate(next.path);
+}
+
+/** Closes every tab, first asking once about all unsaved work. */
+export async function closeAllTabs() {
+  const { mayClose } = await import('./save');
+  if (!(await mayClose())) return;
+  const paths = tabs.peek().map((t) => t.path);
+  if (!paths.length) return;
+  latest++;
+  switching.value = null;
+  for (const path of paths) dropTab(path);
+  rememberClosed(paths);
+  await closeDocument();
 }
 
 /** The next or previous tab, going round at the ends. */

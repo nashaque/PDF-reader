@@ -6,7 +6,7 @@ import { pdfTask, resetPdfWorker } from '../pdf-write/client';
 import type { Note } from '../pdf-write/types';
 import { fileName, platform } from '../platform';
 import { alertUser, choose } from '../ui/dialog';
-import { activeNote, flushPad, notes, pad, padCursor } from './notes';
+import { activeNote, flushPad, notes, pad, padCursor, padTime } from './notes';
 import { migrateNotes } from './pad';
 import { CancelledError, FileSource, fingerprintOf, isEncrypted, loadPdf, type PDFDocumentProxy } from './pdfjs';
 
@@ -164,6 +164,7 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
     if (password !== undefined) passwords.set(path, password);
     notes.value = [];
     pad.value = '';
+    padTime.value = 0;
     padCursor.at = undefined;
     activeNote.value = null;
     session.value = { doc: { ...record, openedAt }, pdf, encrypted, signed: false, hidden: [], ready: false };
@@ -203,6 +204,7 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
     const current = session.value!;
     notes.value = found.notes;
     pad.value = found.pad;
+    padTime.value = found.pad && found.pad === record.pad ? (record.padUpdatedAt ?? 0) : 0;
     session.value = {
       ...current,
       doc: { ...current.doc, ...change },
@@ -210,6 +212,7 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
       hidden: found.annotationIds,
       ready: true,
     };
+    void import('../library/metadata').then((m) => m.learn(pdf, record.id)).catch(() => {});
   } catch (error) {
     if (visible && session.value) {
       // The pages stay readable; the reader offers to try again.
@@ -245,7 +248,7 @@ export function updateDoc(change: Partial<DocRecord>) {
  * Stores where the reader is without announcing a change: it happens at every
  * page turn and zoom step, and nothing on screen reads it from here.
  */
-export function remember(change: Partial<Pick<DocRecord, 'lastPage' | 'scale' | 'bookScale'>>) {
+export function remember(change: Partial<Pick<DocRecord, 'lastPage' | 'scale' | 'bookScale' | 'gridScale'>>) {
   const current = session.value;
   if (!current) return;
   Object.assign(current.doc, change);

@@ -25,6 +25,8 @@ export function documentOptions(data: Uint8Array) {
     standardFontDataUrl: asset('standard_fonts'),
     wasmUrl: asset('wasm'),
     iccUrl: asset('iccs'),
+    // Larger pictures are left blank rather than allowed to exhaust memory.
+    maxImageSize: 1 << 28,
   };
 }
 
@@ -83,7 +85,8 @@ export class FileSource extends pdfjsLib.PDFDataRangeTransport {
   }
 }
 
-export async function loadPdf(source: Uint8Array | FileSource, known?: string) {
+/** `quiet` fails on a protected file instead of asking for its password. */
+export async function loadPdf(source: Uint8Array | FileSource, known?: string, quiet = false) {
   let cancelled = false;
   let password: string | undefined;
   // Destroying a task does not settle its promise, so a failed read needs its own.
@@ -101,7 +104,7 @@ export async function loadPdf(source: Uint8Array | FileSource, known?: string) {
       void task.destroy();
     };
   }
-  task.onPassword = async (update: (p: string) => void, reason: number) => {
+  if (!quiet) task.onPassword = async (update: (p: string) => void, reason: number) => {
     // The remembered one is tried once; if the file has changed, ask.
     if (known !== undefined && reason === 1) {
       password = known;

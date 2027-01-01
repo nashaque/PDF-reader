@@ -1,14 +1,15 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Note } from '../pdf-write/types';
-import { activeNote, editPad, flushPad, notes, pad, padCursor, padPending, removeNote, restoreNote } from '../reader/notes';
+import { activeNote, editPad, flushPad, notes, pad, padCursor, padPending, padTime, removeNote, restoreNote } from '../reader/notes';
 import { citedPages, citationAt, inReadingOrder } from '../reader/pad';
 import { exportPad, saveCleanCopy } from '../reader/save';
 import { session } from '../reader/session';
 import { rememberedSize } from '../ui/drag-size';
+import { when } from '../ui/time';
 import { MoreMenu } from '../ui/menu';
 import { showToast } from '../ui/toast';
-import { focusPanelClose, NoteColor, SidePanel } from './shared';
+import { focusPanelClose, NoteColor, NoteTime, SidePanel } from './shared';
 
 const height = rememberedSize('pad-height', 260, 120, 900);
 
@@ -34,8 +35,11 @@ function Highlight({ note, active, onReveal }: { note: Note; active: boolean; on
         <NoteColor note={note} />
       </div>
       {note.quote && <blockquote>{note.quote}</blockquote>}
-      <div class="card-actions">
-        <button aria-label={`Delete highlight on page ${note.page}`} onClick={() => deleteHighlight(note)}>Delete</button>
+      <div class="card-foot">
+        <NoteTime note={note} />
+        <div class="card-actions">
+          <button aria-label={`Delete highlight on page ${note.page}`} onClick={() => deleteHighlight(note)}>Delete</button>
+        </div>
       </div>
     </li>
   );
@@ -128,6 +132,7 @@ export function NotesPanel({ ready, onReveal, onQuote, onPage }: Props) {
       )}
       <div class="pad-foot">
         <span class="hint">{words} {words === 1 ? 'word' : 'words'} · {text.length} characters</span>
+        {text && when(padTime.value) && <span class="note-time">Edited {when(padTime.value)}</span>}
       </div>
       <h3>Highlights ({highlights.length})</h3>
       {highlights.length === 0 && <p class="hint">Select text to highlight or quote it.</p>}
