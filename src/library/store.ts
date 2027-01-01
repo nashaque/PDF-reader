@@ -19,6 +19,7 @@ import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
 import { confirmAction } from '../ui/dialog';
 import { summarize, withDescendants, type Entry } from './filter';
+import { joined, NO_DETAILS, type Details, type Field } from './metadata';
 
 export const entries = signal<Entry[]>([]);
 export const categories = signal<Category[]>([]);
@@ -73,8 +74,11 @@ async function importNotes(id: string, path: string) {
 let adding: Promise<unknown> = Promise.resolve();
 
 /** One batch at a time, so two drops cannot both insert the same path. */
-export function addFiles(paths: string[], categoryId?: string) {
-  const run = adding.then(() => addBatch(paths, categoryId));
+export const addFiles = (paths: string[], categoryId?: string) => inTurn(() => addBatch(paths, categoryId));
+
+/** Runs work that adds documents after any that is still going on. */
+export function inTurn<T>(work: () => Promise<T>) {
+  const run = adding.then(work);
   adding = run.catch(() => {});
   return run;
 }
@@ -101,6 +105,52 @@ async function addBatch(paths: string[], categoryId?: string) {
   }
   status.value = summaryText;
   if (added.length) await refresh();
+}
+
+/** Only what was changed is written: the rest may have been filled in meanwhile. */
+export async function saveDetails(id: string, changed: Partial<Details>) {
+  await patchDoc(id, (doc) => ({
+    details: { ...NO_DETAILS, ...doc.details, ...changed },
+    typed: [...new Set([...(doc.typed ?? []), ...(Object.keys(changed) as Field[])])],
+  }));
+  await refresh();
+}
+
+/** True while details are being looked for; setting it to false stops that. */
+export const filling = signal(false);
+
+/** Reads the details of every document not looked at yet, one at a time. */
+export async function fillDetails() {
+  if (filling.value) return;
+  filling.value = true;
+  const waiting = (await listDocs()).filter((d) => !d.looked && !missing.has(d.id));
+  let done = 0;
+  try {
+    const [{ FileSource, loadPdf }, { learn }] = await Promise.all([import('../reader/pdfjs'), import('./metadata')]);
+    for (const doc of waiting) {
+      if (!filling.value) break;
+      status.value = `Reading details ${done + 1} of ${waiting.length}…`;
+      try {
+        const stamp = await platform.statFile(doc.path);
+        if (!stamp) continue;
+        const source = new FileSource(stamp.size, (offset, length) => platform.readRange(doc.path, offset, length));
+        const { pdf } = await loadPdf(source, undefined, true);
+        try {
+          await learn(pdf, doc.id);
+        } finally {
+          await pdf.loadingTask.destroy();
+        }
+      } catch {
+        // Protected or damaged: not tried again, but still editable by hand.
+        await patchDoc(doc.id, { looked: true });
+      }
+      if (++done % 20 === 0) await refresh();
+    }
+  } finally {
+    filling.value = false;
+    await refresh();
+    status.value = `Read the details of ${done} ${done === 1 ? 'document' : 'documents'}.`;
+  }
 }
 
 export async function tag(docId: string, categoryId: string, on: boolean) {
@@ -140,9 +190,10 @@ export async function forget(docId: string) {
       : '';
   if ((written || entry.doc.dirty) && !(await confirmAction(`Remove ${entry.doc.name} from the library?${warning}`, 'Remove'))) return;
   const { closeDocument, session } = await import('../reader/session');
-  const { dropTab } = await import('../reader/tabs');
+  const { dropTab, forgetClosed } = await import('../reader/tabs');
   if (session.value?.doc.id === docId) await closeDocument();
   dropTab(entry.doc.path);
+  forgetClosed([entry.doc.path]);
   await removeDoc(docId);
   missing.delete(docId);
   await refresh();
@@ -176,9 +227,10 @@ export async function relocate(docId: string) {
     if (!ok) return;
   }
   const categoryIds = [...new Set([...doc.categoryIds, ...(other?.categoryIds ?? [])])];
-  // A copy added before being located was never opened, so it holds nothing unique.
-  if (other && other.id !== docId) await removeDoc(other.id);
-  await patchDoc(docId, { path, name: fileName(path), categoryIds });
+  // A copy added before being located was never opened, so only its details are its own.
+  const copy = other && other.id !== docId ? other : undefined;
+  if (copy) await removeDoc(copy.id);
+  await patchDoc(docId, (now) => ({ ...(copy && joined(now, copy)), path, name: fileName(path), categoryIds }));
   const { renameTab } = await import('../reader/tabs');
   renameTab(doc.path, path);
   missing.delete(docId);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newDoc, type Category, type StoredNote } from '../../src/db/db';
-import { filterEntries, summarize, tree, withDescendants, type Query } from '../../src/library/filter';
+import { allTags, filterEntries, summarize, tree, withDescendants, type Query } from '../../src/library/filter';
 
 const categories: Category[] = [
   { id: 'w', name: 'Work', parentId: null },
@@ -38,4 +38,24 @@ describe('library filtering', () => {
     expect(names({ show: 'missing' })).toEqual(['alpha.pdf']);
     expect(names({ sort: 'added' })).toEqual(['gamma.pdf', 'beta.pdf', 'alpha.pdf']);
   });
+});
+
+it('searches, sorts and filters by details', () => {
+  const details = { title: 'On Lazy Dogs', authors: 'Ada Fox', year: '2021', journal: '', doi: '', tags: ['dogs'] };
+  const some = summarize(
+    [
+      { ...newDoc('/1.pdf', '1.pdf'), details: { ...details, authors: 'Zed', year: '2024', tags: [] } },
+      { ...newDoc('/2.pdf', '2.pdf') },
+      { ...newDoc('/3.pdf', '3.pdf'), details },
+    ],
+    [],
+    new Set(),
+  );
+  const get = (query: Partial<Query>) =>
+    filterEntries(some, [], { text: '', selection: 'all', show: 'all', sort: 'name', ...query }).map((e) => e.doc.name);
+  expect(get({ text: 'lazy fox' })).toEqual(['3.pdf']);
+  expect(get({ tag: 'dogs' })).toEqual(['3.pdf']);
+  expect(get({ sort: 'author' })).toEqual(['3.pdf', '1.pdf', '2.pdf']);
+  expect(get({ sort: 'year' })).toEqual(['1.pdf', '3.pdf', '2.pdf']);
+  expect(allTags(some)).toEqual(['dogs']);
 });

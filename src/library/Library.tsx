@@ -1,11 +1,12 @@
 import { useSignal } from '@preact/signals';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import { openInReader } from '../app';
 import { platform } from '../platform';
 import { CategoryTree } from './CategoryTree';
 import { DragLabel, startDrag } from './drag';
-import { filterEntries, tree, type Entry, type Selection, type Show, type Sort } from './filter';
-import { addFiles, categories, entries, forget, load, relocate, status, tag } from './store';
+import type { DocRecord } from '../db/db';
+import { allTags, filterEntries, tree, type Entry, type Selection, type Show, type Sort } from './filter';
+import { addFiles, categories, entries, fillDetails, filling, forget, load, relocate, status, tag } from './store';
 
 /** Rows shown at once; "Show more" reveals the rest. */
 const PAGE = 100;
@@ -22,9 +23,11 @@ function summary({ counts, doc }: Entry) {
   return parts.length ? parts.join(' · ') : 'No notes';
 }
 
-function Row({ entry }: { entry: Entry }) {
+function Row({ entry, onDetails, onTag }: { entry: Entry; onDetails: () => void; onTag: (tag: string) => void }) {
   const { doc, missing } = entry;
   const all = tree(categories.value);
+  const about = doc.details;
+  const byline = [about?.authors, about?.year, about?.journal].filter(Boolean).join(' · ');
   const assigned = all.filter((c) => doc.categoryIds.includes(c.id));
   return (
     <li
@@ -41,6 +44,8 @@ function Row({ entry }: { entry: Entry }) {
           {doc.dirty && <span class="badge">unsaved</span>}
           {missing && <span class="badge warn">file missing</span>}
         </h3>
+        {about?.title && <p class="doc-title">{about.title}</p>}
+        {byline && <p class="byline">{byline}</p>}
         <p class="hint path">{doc.path}</p>
         <p class="summary">{summary(entry)}</p>
         <div class="chips">
@@ -50,6 +55,9 @@ function Row({ entry }: { entry: Entry }) {
               <button aria-label={`Remove ${doc.name} from ${c.name}`} onClick={() => void tag(doc.id, c.id, false)}>×</button>
             </span>
           ))}
+          {about?.tags.map((t) => (
+            <button key={t} class="tag" title="Show everything with this tag" onClick={() => onTag(t)}>#{t}</button>
+          ))}
         </div>
       </div>
       <div class="doc-actions">
@@ -58,6 +66,7 @@ function Row({ entry }: { entry: Entry }) {
         ) : (
           <button class="primary" aria-label={`Open ${doc.name}`} onClick={() => void openInReader(doc.path)}>Open</button>
         )}
+        <button aria-label={`Details of ${doc.name}`} onClick={onDetails}>Details</button>
         <details>
           <summary aria-label={`Categories of ${doc.name}`}>Categories</summary>
           <div class="menu">
@@ -88,6 +97,9 @@ export default function Library() {
   const show = useSignal<Show>('all');
   const sort = useSignal<Sort>('recent');
   const limit = useSignal(PAGE);
+  const tagged = useSignal('');
+  const editing = useSignal<DocRecord | null>(null);
+  const DetailsForm = useSignal<typeof import('./Details').default | null>(null);
 
   useEffect(() => {
     status.value = '';
@@ -113,11 +125,19 @@ export default function Library() {
       ? selection.value
       : 'all';
   const category = current === 'all' || current === 'uncategorized' ? undefined : current;
+  const tags = useMemo(() => allTags(entries.value), [entries.value]);
+  const unread = entries.value.filter((e) => !e.doc.looked && !e.missing).length;
+  const edit = async (doc: DocRecord) => {
+    const form = (await import('./Details')).default;
+    DetailsForm.value = form;
+    editing.value = doc;
+  };
   const found = filterEntries(entries.value, categories.value, {
     text: text.value,
     selection: current,
     show: show.value,
     sort: sort.value,
+    tag: tags.includes(tagged.value) ? tagged.value : '',
   });
 
   return (
@@ -127,10 +147,16 @@ export default function Library() {
         <div class="toolbar">
           <button class="primary" onClick={async () => addFiles(await platform.pickPdfs(true), category)}>Add PDFs</button>
           <button onClick={async () => addFiles(await platform.pickFolder(), category)}>Add folder</button>
+          <button onClick={async () => (await import('./zotero')).importZotero()}>Import from Zotero</button>
+          {(unread > 0 || filling.value) && (
+            <button title="Reads titles, authors and DOIs from the PDFs themselves" onClick={() => (filling.value ? (filling.value = false) : void fillDetails())}>
+              {filling.value ? 'Stop reading' : `Fill in details (${unread})`}
+            </button>
+          )}
           <input
             type="search"
             class="search"
-            placeholder="Search names and notes"
+            placeholder="Search names, details and notes"
             aria-label="Search library"
             value={text.value}
             onInput={(e) => (text.value = e.currentTarget.value)}
@@ -146,7 +172,17 @@ export default function Library() {
             <option value="recent">Recently used</option>
             <option value="added">Recently added</option>
             <option value="name">Name</option>
+            <option value="author">Author</option>
+            <option value="year">Year, newest first</option>
           </select>
+          {tags.length > 0 && (
+            <select aria-label="Tag" value={tagged.value} onChange={(e) => (tagged.value = e.currentTarget.value)}>
+              <option value="">All tags</option>
+              {tags.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          )}
         </div>
         <p role="status" class="hint count">
           {plural(found.length, 'document')}. {status.value}
@@ -156,12 +192,13 @@ export default function Library() {
         ) : (
           <ul>
             {found.slice(0, limit.value).map((entry) => (
-              <Row key={entry.doc.id} entry={entry} />
+              <Row key={entry.doc.id} entry={entry} onDetails={() => void edit(entry.doc)} onTag={(t) => (tagged.value = t)} />
             ))}
           </ul>
         )}
         {found.length > limit.value && <button onClick={() => (limit.value += PAGE)}>Show more</button>}
       </section>
+      {editing.value && DetailsForm.value && <DetailsForm.value key={editing.value.id} doc={editing.value} onClose={() => (editing.value = null)} />}
       <DragLabel />
     </div>
   );

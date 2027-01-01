@@ -16,7 +16,7 @@ export interface Entry {
 }
 
 export type Show = 'all' | 'annotated' | 'commented' | 'unsaved' | 'missing';
-export type Sort = 'recent' | 'name' | 'added';
+export type Sort = 'recent' | 'name' | 'added' | 'author' | 'year';
 
 /** A category id, or one of the two built-in views. */
 export type Selection = 'all' | 'uncategorized' | string;
@@ -83,7 +83,13 @@ export interface Query {
   selection: Selection;
   show: Show;
   sort: Sort;
+  /** Only documents with this tag; empty for all. */
+  tag?: string;
 }
+
+/** Every tag in use, in alphabetical order. */
+export const allTags = (entries: Entry[]) =>
+  [...new Set(entries.flatMap((e) => e.doc.details?.tags ?? []))].sort((a, b) => a.localeCompare(b));
 
 export function filterEntries(entries: Entry[], categories: Category[], query: Query): Entry[] {
   const known = new Set(categories.map((c) => c.id));
@@ -102,14 +108,21 @@ export function filterEntries(entries: Entry[], categories: Category[], query: Q
     if (query.show === 'commented' && counts.comment === 0) return false;
     if (query.show === 'unsaved' && !doc.dirty) return false;
     if (query.show === 'missing' && !missing) return false;
-    const haystack = `${doc.name} ${doc.path} ${doc.categoryIds.map((id) => names.get(id) ?? '').join(' ')}`.toLowerCase();
+    if (query.tag && !doc.details?.tags.includes(query.tag)) return false;
+    const about = doc.details ? `${doc.details.title} ${doc.details.authors} ${doc.details.year} ${doc.details.journal} ${doc.details.doi} ${doc.details.tags.join(' ')}` : '';
+    const haystack = `${doc.name} ${doc.path} ${about} ${doc.categoryIds.map((id) => names.get(id) ?? '').join(' ')}`.toLowerCase();
     return words.every((w) => haystack.includes(w) || noteText.includes(w));
   };
 
+  const byName = (a: Entry, b: Entry) => a.doc.name.localeCompare(b.doc.name, undefined, { numeric: true });
+  /** Those without an author or a year go last. */
+  const without = (x?: string, y?: string) => Number(!x) - Number(!y);
   const compare: Record<Sort, (a: Entry, b: Entry) => number> = {
+    author: (a, b) => without(a.doc.details?.authors, b.doc.details?.authors) || (a.doc.details?.authors ?? '').localeCompare(b.doc.details?.authors ?? '') || byName(a, b),
+    year: (a, b) => without(a.doc.details?.year, b.doc.details?.year) || (b.doc.details?.year ?? '').localeCompare(a.doc.details?.year ?? '') || byName(a, b),
     recent: (a, b) => (b.doc.openedAt || b.doc.addedAt) - (a.doc.openedAt || a.doc.addedAt),
     added: (a, b) => b.doc.addedAt - a.doc.addedAt,
-    name: (a, b) => a.doc.name.localeCompare(b.doc.name, undefined, { numeric: true }),
+    name: byName,
   };
   return entries.filter(matches).sort(compare[query.sort]);
 }

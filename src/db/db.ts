@@ -1,8 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { FileStamp } from '../platform';
 import type { Note } from '../pdf-write/types';
+import type { Details, Field } from '../library/metadata';
 
-export type ViewMode = 'reader' | 'book';
+/** One page across, two like a book, or as many as fit. */
+export type ViewMode = 'reader' | 'book' | 'grid';
 export type PageFlow = 'continuous' | 'single';
 
 export interface DocRecord {
@@ -16,20 +18,35 @@ export interface DocRecord {
   viewMode: ViewMode;
   pageFlow: PageFlow;
   scale: string;
+  /** Two pages turn one spread at a time unless asked to scroll. */
+  bookFlow?: PageFlow;
   bookScale?: string;
+  gridScale?: string;
   lastPage: number;
   /** Free writing about the document. */
   pad?: string;
+  padUpdatedAt?: number;
   /** True while notes differ from what is written in the file. */
   dirty: boolean;
   /** The file as last read or written by the app. */
   stamp: FileStamp | null;
+  /** Title, authors and so on. */
+  details?: Details;
+  /** Set once the file itself has been searched for them. */
+  looked?: boolean;
+  /** Details the user wrote, which nothing overwrites. */
+  typed?: Field[];
+  /** Its key in Zotero, and the categories an import has already put it in. */
+  zotero?: string;
+  zoteroPlaced?: string[];
 }
 
 export interface Category {
   id: string;
   name: string;
   parentId: string | null;
+  /** The Zotero collection it came from. */
+  zotero?: string;
 }
 
 export type StoredNote = Note & { docId: string };
@@ -79,10 +96,10 @@ export const docsByFingerprint = async (fp: string) => (await db()).getAllFromIn
 export const putDoc = async (doc: DocRecord) => void (await (await db()).put('docs', doc));
 
 /** Changes some fields without overwriting concurrent changes to others. */
-export async function patchDoc(id: string, patch: Partial<DocRecord>) {
+export async function patchDoc(id: string, patch: Partial<DocRecord> | ((current: DocRecord) => Partial<DocRecord>)) {
   const tx = (await db()).transaction('docs', 'readwrite');
   const current = await tx.store.get(id);
-  if (current) await tx.store.put({ ...current, ...patch });
+  if (current) await tx.store.put({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) });
   await tx.done;
 }
 
