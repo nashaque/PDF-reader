@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Fast Reader",
+  "version": "0.4.1",
+  "identifier": "io.github.nashaque.pdfreader",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "create": false, "title": "Fast Reader", "width": 1200, "height": 820, "minWidth": 360, "minHeight": 480 }
+    ],
+    "security": {
+      "headers": {
+        "Permissions-Policy": "camera=(), microphone=(), display-capture=(), geolocation=(), usb=(), serial=(), hid=(), midi=(), payment=()",
+        "X-Content-Type-Options": "nosniff"
+      },
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost blob: data:; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "deb", "appimage"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "linux": {
+      "deb": { "replaces": ["pdf-reader"], "conflicts": ["pdf-reader"] }
+    },
+    "fileAssociations": [{ "ext": ["pdf"], "mimeType": "application/pdf", "description": "PDF document", "role": "Editor" }]
+  }
+}
