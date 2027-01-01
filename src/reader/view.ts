@@ -58,6 +58,10 @@ export class PdfView {
   private abort = new AbortController();
   private observer: ResizeObserver;
   private ready = false;
+  /** Where to go once the pages exist, when asked before. */
+  private jump?: () => void;
+  /** Counts jumps, so that only the newest is followed. */
+  private jumps = 0;
   private lastWheel = 0;
   private lastScroll = 0;
   /** Zooming asked for since the last frame, and the exact scale it leads to. */
@@ -67,7 +71,6 @@ export class PdfView {
   private resizeTimer?: ReturnType<typeof setTimeout>;
   private width: number;
   private pdf: PDFDocumentProxy;
-  private links: InstanceType<typeof PDFLinkService>;
   private notes: Note[] = [];
   private activeNote: string | null = null;
   onSelectNote: (id: string) => void = () => {};
@@ -81,9 +84,11 @@ export class PdfView {
     this.pdf = pdf;
     this.settings = { ...settings };
     this.width = container.clientWidth;
-    const linkService = (this.links = new PDFLinkService({ eventBus: this.eventBus }));
+    const linkService = new PDFLinkService({ eventBus: this.eventBus });
     // A document must not be able to navigate the app window elsewhere.
     linkService.externalLinkEnabled = false;
+    // For links on the page too; see goTo.
+    linkService.goToDestination = (dest: unknown) => this.goTo(dest);
     const findController = new PDFFindController({ eventBus: this.eventBus, linkService });
     this.viewer = new PDFViewer({
       container,
@@ -109,6 +114,7 @@ export class PdfView {
       this.applyLayout();
       this.viewer.currentPageNumber = Math.min(settings.page, pdf.numPages);
       callbacks.onReady();
+      this.jump?.();
     });
     on('pagechanging', (e) => callbacks.onPage(e.pageNumber));
     on('scalechanging', (e) => callbacks.onScale(e.scale, e.presetValue));
@@ -217,9 +223,27 @@ export class PdfView {
     }
   }
 
-  /** Follows a link or contents entry of the PDF itself. */
-  goTo(dest: unknown) {
-    void this.links.goToDestination(dest as string);
+  /**
+   * Follows a link or contents entry of the PDF itself. Not through pdf.js, which
+   * focuses the page once its text is there, and by that scrolls back to it a
+   * reader who has gone elsewhere since.
+   */
+  async goTo(dest: unknown) {
+    if (!this.ready) return void (this.jump = () => void this.goTo(dest));
+    const turn = ++this.jumps;
+    try {
+      const found = typeof dest === 'string' ? await this.pdf.getDestination(dest) : await dest;
+      if (!Array.isArray(found) || !found[1]?.name) return;
+      const [target, { name }] = found;
+      const index = Number.isInteger(target) ? target : await this.pdf.getPageIndex(target);
+      if (turn !== this.jumps || this.abort.signal.aborted || !(index >= 0 && index < this.pdf.numPages)) return;
+      const destArray = [...found];
+      // A damaged file can ask for any zoom.
+      if (name === 'XYZ' && destArray[4] > 0) destArray[4] = Math.min(MAX_SCALE, Math.max(MIN_SCALE, destArray[4]));
+      this.viewer.scrollPageIntoView({ pageNumber: index + 1, destArray, ignoreDestinationZoom: name === 'FitR' });
+    } catch (error) {
+      console.warn('This link leads nowhere.', error);
+    }
   }
 
   /** Resolves when the window has time to spare and is not being scrolled. */
@@ -328,13 +352,17 @@ export class PdfView {
   }
 
   turn(direction: 1 | -1) {
+    this.jumps++;
     const moved = direction > 0 ? this.viewer.nextPage() : this.viewer.previousPage();
     // Reading backwards arrives at the foot of the previous page.
     if (moved && this.paged) this.container.scrollTop = direction > 0 ? 0 : this.container.scrollHeight;
   }
 
   goToPage(page: number) {
-    if (page >= 1 && page <= this.viewer.pagesCount) this.viewer.currentPageNumber = page;
+    if (!this.ready) return void (this.jump = () => this.goToPage(page));
+    if (!Number.isInteger(page) || page < 1 || page > this.viewer.pagesCount) return;
+    this.jumps++;
+    this.viewer.currentPageNumber = page;
   }
 
   zoom(steps: number) {
@@ -452,6 +480,7 @@ export class PdfView {
   }
 
   reveal(note: Note) {
+    this.jumps++;
     const [x1, , , y2] = note.rects[0];
     this.viewer.scrollPageIntoView({
       pageNumber: note.page,

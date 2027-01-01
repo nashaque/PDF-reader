@@ -143,6 +143,53 @@ test('the contents lead to their pages', async ({ page }) => {
   await expect(page.getByLabel(/^Page number/)).toHaveValue('3');
 });
 
+/** Makes the page wait for some of what it asks of pdf.js, as a slow PDF does. */
+async function slowDown(page: Page, action: string, delay: number) {
+  await page.addInitScript(
+    ([action, delay]) => {
+      const post = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (this: Worker, message: any, ...rest: any[]) {
+        const send = () => (post as any).call(this, message, ...rest);
+        if (message?.action === action) setTimeout(send, delay as number);
+        else send();
+      } as typeof post;
+    },
+    [action, delay],
+  );
+  await page.reload();
+}
+
+test('a contents entry clicked while the PDF is still opening is followed', async ({ page }) => {
+  await slowDown(page, 'GetPage', 1500);
+  await openFile(page, 'sample');
+  await page.getByRole('button', { name: 'Side panel' }).click();
+  await page.getByRole('button', { name: 'Contents', exact: true }).click();
+  await expect(page.getByText('no table of contents')).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await (await chooser).setFiles('tests/fixtures/paper.pdf');
+  await page.getByRole('navigation', { name: 'Contents of this PDF' }).getByRole('button', { name: '2 Results' }).click();
+  expect(await page.locator('.viewer-container .page').count()).toBe(0);
+  await expect(page.getByLabel(/^Page number/)).toHaveValue('5');
+});
+
+test('a slow page does not pull back a reader who has moved on', async ({ page }) => {
+  await slowDown(page, 'GetTextContent', 1200);
+  await openFile(page, 'paper');
+  await page.getByRole('button', { name: 'Side panel' }).click();
+  await page.getByRole('button', { name: 'Contents', exact: true }).click();
+  const number = page.getByLabel(/^Page number/);
+  await page.getByRole('button', { name: '2 Results' }).click();
+  await expect(number).toHaveValue('5');
+  await number.fill('2');
+  await number.press('Enter');
+  await expect(number).toHaveValue('2');
+  // Until the text of page 5 has arrived.
+  await expect(page.locator('.page[data-page-number="5"] .textLayer span').first()).toBeAttached();
+  await page.waitForTimeout(300);
+  await expect(number).toHaveValue('2');
+});
+
 test('all tabs close together and come back together, after a restart too', async ({ page }) => {
   await openFile(page, 'sample');
   const chooser = page.waitForEvent('filechooser');
