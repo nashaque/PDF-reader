@@ -46,8 +46,9 @@ export function MoreMenu({ open, label = 'More actions', face, children }: { ope
           class="menu"
           onClick={(e) => {
             if (!(e.target as Element).closest('button')) return;
-            // The chosen item is about to disappear; keep the keyboard nearby.
-            const had = ref.current!.contains(document.activeElement);
+            // The chosen item is about to disappear; keep the keyboard nearby. The
+            // whole bar may be gone already, when the choice finished its work.
+            const had = ref.current?.contains(document.activeElement);
             open.value = false;
             if (had) button().focus();
           }}

@@ -182,6 +182,50 @@ test('the actions for selected text stay inside a narrow window', async ({ page 
   const box = (await page.getByRole('toolbar', { name: 'Selected text' }).boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(700);
+  for (const list of ['Other colors', 'Ask another']) {
+    await page.getByRole('button', { name: list }).click();
+    const open = (await page.locator('.selection-menu .menu').boundingBox())!;
+    const area = (await page.locator('.viewport').boundingBox())!;
+    expect(open.x, list).toBeGreaterThanOrEqual(area.x);
+    expect(open.x + open.width, list).toBeLessThanOrEqual(area.x + area.width);
+    await page.keyboard.press('Escape');
+  }
+  // At the far left, and at the far right with the shorter bar without Ask.
+  const endAt = (x: number) =>
+    page.evaluate((x) => {
+      const line = [...document.querySelectorAll<HTMLElement>('.page[data-page-number="1"] .textLayer span')].find((s) => s.textContent!.startsWith('Line 3'))!;
+      line.style.transform = 'none';
+      line.style.left = `${x - line.parentElement!.getBoundingClientRect().left - line.getBoundingClientRect().width}px`;
+      getSelection()!.selectAllChildren(line);
+      document.querySelector('.viewer-container')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    }, x);
+  await endAt(2);
+  await page.getByRole('button', { name: 'Ask another' }).click();
+  expect((await page.locator('.selection-menu .menu').boundingBox())!.x).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Offer Ask on selected text' }).click();
+  await endAt(695);
+  await page.getByRole('button', { name: 'Other colors' }).click();
+  const colors = (await page.locator('.selection-menu .menu').boundingBox())!;
+  expect(colors.x + colors.width).toBeLessThanOrEqual(700);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Offer Ask on selected text' }).click();
+  // At the bottom of the window the lists open upwards.
+  await page.setViewportSize({ width: 700, height: 420 });
+  await page.evaluate(() => {
+    const view = document.querySelector('.viewer-container')!;
+    const line = [...document.querySelectorAll('.page[data-page-number="1"] .textLayer span')].find((s) => s.textContent!.startsWith('Line 6'))!;
+    view.scrollTop += line.getBoundingClientRect().bottom - view.getBoundingClientRect().bottom + 4;
+    getSelection()!.selectAllChildren(line);
+    view.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  });
+  await page.getByRole('button', { name: 'Ask another' }).click();
+  const open = (await page.locator('.selection-menu .menu').boundingBox())!;
+  expect(open.y + open.height).toBeLessThanOrEqual(420);
 });
 
 test('the note menu closes with Esc and card colours change with a swatch', async ({ page }) => {

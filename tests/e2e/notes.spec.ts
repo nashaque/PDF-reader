@@ -35,7 +35,9 @@ test('highlights, the writing pad and comments persist across a reload', async (
   await openFile(page, 'sample');
 
   await selectLine(page, 1);
-  await page.getByRole('toolbar', { name: 'Selected text' }).getByRole('button', { name: 'Green' }).click();
+  const actions = page.getByRole('toolbar', { name: 'Selected text' });
+  await actions.getByRole('button', { name: 'Other colors' }).click();
+  await actions.getByRole('button', { name: 'Green' }).click();
   await expect(page.locator('.pdfr-layer .mark')).toHaveCount(1);
   await expect(page.locator('.pdfr-layer .mark')).toHaveCSS('background-color', 'rgb(142, 224, 138)');
 

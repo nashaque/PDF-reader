@@ -8,7 +8,7 @@ import { fullscreen, openFiles, openInReader, setFullscreen } from '../app';
 import { CommentsPanel } from '../notes/CommentsPanel';
 import { NotesPanel } from '../notes/NotesPanel';
 import { platform } from '../platform';
-import { activeNote, addNote, color, insertQuote, notes, pad, panel, setColor } from './notes';
+import { activeNote, addNote, color, COLORS, insertQuote, notes, pad, panel, setColor } from './notes';
 import { printDocument } from './print';
 import { save, saveAs, saving } from './save';
 import { alertUser } from '../ui/dialog';
@@ -35,6 +35,10 @@ const revealed = signal(false);
 /** Height of the strip at the top of the screen that brings the bar back. */
 const TOP_ZONE = 10;
 const HIDE_DELAY = 250;
+/** Room for the longest list of the selected-text actions. */
+const LIST_HEIGHT = 130;
+/** And for the list of colors, which can be wider than the bar. */
+const LIST_WIDTH = 200;
 
 const highlighterOn = () => localStorage.getItem('highlighter') === 'on';
 function setHighlighter(on: boolean) {
@@ -261,6 +265,7 @@ function FindBar({ view, query, onClose }: { view: ViewRef; query: Signal<string
 
 function SelectionMenu({ onMark, onAsk }: { onMark: (kind: 'highlight' | 'quote' | 'comment') => void; onAsk: (site: Site) => void }) {
   const others = useSignal(false);
+  const colors = useSignal(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const at = selectionMenu.value;
 
@@ -271,9 +276,12 @@ function SelectionMenu({ onMark, onAsk }: { onMark: (kind: 'highlight' | 'quote'
     const area = menu.parentElement!;
     const place = () => {
       const above = at.above - menu.offsetHeight - 6;
-      menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - menu.offsetWidth - 4))}px`;
+      menu.style.left = `${Math.max(4, Math.min(at.x, area.clientWidth - Math.max(menu.offsetWidth, LIST_WIDTH) - 4))}px`;
       // Above the line, or below it when there is no room.
-      menu.style.top = `${Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4))}px`;
+      const top = Math.max(4, Math.min(above >= 4 ? above : at.below + 6, area.clientHeight - menu.offsetHeight - 4));
+      menu.style.top = `${top}px`;
+      // Its lists open upwards when there is no room below.
+      menu.classList.toggle('up', top + menu.offsetHeight + LIST_HEIGHT > area.clientHeight);
     };
     place();
     // Opening a panel makes the page area narrower.
@@ -281,20 +289,31 @@ function SelectionMenu({ onMark, onAsk }: { onMark: (kind: 'highlight' | 'quote'
     observer.observe(area);
     return () => observer.disconnect();
   }, [at, askEnabled.value, askSite.value]);
-  // The list of sites belongs to one selection.
-  useEffect(() => void (others.value = false), [at]);
+  // An open list belongs to one selection.
+  useEffect(() => void (others.value = colors.value = false), [at]);
 
   if (!at) return null;
   const askLabel = `Ask ${SITES.find(([id]) => id === askSite.value)![1]}`;
   return (
     <div ref={menuRef} class="selection-menu" role="toolbar" aria-label="Selected text" onPointerDown={(e) => e.preventDefault()}>
-      <Swatches
-        pressed={(c) => color.value === c}
-        onPick={(c) => {
-          setColor(c);
-          onMark('highlight');
-        }}
-      />
+      <span class="group">
+        <button
+          class="swatch"
+          style={{ backgroundColor: color.value }}
+          aria-label={`Highlight in ${COLORS.find(([value]) => value === color.value)?.[1].toLowerCase() ?? 'this color'}`}
+          title="Highlight (H)"
+          onClick={() => onMark('highlight')}
+        />
+        <MoreMenu open={colors} label="Other colors" face="▾">
+          <Swatches
+            pressed={(c) => color.value === c}
+            onPick={(c) => {
+              setColor(c);
+              onMark('highlight');
+            }}
+          />
+        </MoreMenu>
+      </span>
       <button aria-label="Quote to note" title="Quote to note (Q)" onClick={() => onMark('quote')}>
         <Icon name="quote" />
       </button>

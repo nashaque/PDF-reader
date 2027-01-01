@@ -131,3 +131,8 @@ Export and "copy without notes pad" moved into a "⋯" menu in the Notes panel h
 - **Microphone and camera.** Requests are refused in Rust and by a `Permissions-Policy` header. Checked with simulated devices in a throwaway build: refused, and granted when the refusal was removed. WebKit grants them under test automation without asking the app, so on Linux capture is also switched off in the engine.
 - **Security review.** Two review passes found no severe problem. Fixed: on Linux, a name typed without ".pdf" could replace an existing file unasked; a crafted note identifier could corrupt a saved file; a damaged notes pad was read as empty and erased on the next save; PDF text could become live HTML or remote pictures in exported Markdown; pictures of removed pages stayed in split files when pages shared one list; private files were briefly readable by others while being saved; build steps from third parties ran in the installer's job. In the new code: several ways in which typed details could be lost when something else changed the same record.
 - **Any `claude/` branch can still publish** if a commit message contains the release marker. That is how releases are made here.
+
+## 2027-01-01: Library titles and a shorter selection bar (0.4.1)
+
+- The library lists each PDF by its title, with the file name below it, and "Name" sorting became "Title".
+- The bar for selected text uses icons, and the colors moved into a list beside the current color, at your choice. It went from 6 swatches and 3 text buttons to about 195 px. Vertical layouts were mocked up and not used.

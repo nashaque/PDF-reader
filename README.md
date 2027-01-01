@@ -34,7 +34,7 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 - **Page view:** one page, two pages (the cover alone; one page in narrow windows) or multiple pages side by side, scrolling continuously or a page at a time. **Fit to screen** shows the whole page. View, zoom and last page are remembered per document.
 - **Zoom** by pinching a trackpad, Ctrl+wheel, or the toolbar. The toolbar uses icons (hover for their names); less-used actions are under **⋯**: place a comment, Save as, Print.
 - **Side panel (F4):** small pictures of the pages, and the PDF's own table of contents if it has one.
-- **Highlights:** six colors. Click a color once to use it as a highlighter until you click it again or press Esc.
+- **Highlights:** six colors. Select text for a small bar of actions: highlight (the arrow beside it has the other colors), quote, comment and Ask. Click a color once to use it as a highlighter until you click it again or press Esc.
 - **Notes:** one writing pad per PDF. Select text and press Q to quote it with its page number. Jump to a cited page. Under **⋯** in the Notes panel, export the pad as `.txt` or `.md`, or save a copy of the PDF without it.
 - **Comments:** kept apart from notes, pinned to a spot or to selected text.
 - **Dates:** each highlight and comment shows when it was made, and when it was last edited. Dates are also written into the PDF.
@@ -42,7 +42,7 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 - **Save** writes highlights and comments into the PDF as standard annotations, so other readers show them, and stores the pad inside the file. **Save as** writes a copy. Unsaved work is kept in the app.
 - **All notes:** every document's written notes, highlights and comments on one screen, searchable. Click an entry to open the PDF at that page. Export one document or all of them as `.md` or `.txt`.
 - **Library:** add files or folders, nested categories, drag documents onto them, search names, details and notes, filter and sort.
-- **Library details:** title, authors, year, journal, DOI and tags for each PDF, taken from the file itself and editable. What you type is never overwritten, and nothing is looked up online.
+- **Library details:** each PDF is listed by its title, with the file name below. Title, authors, year, journal, DOI and tags for each PDF, taken from the file itself and editable. What you type is never overwritten, and nothing is looked up online.
 - **Import from Zotero:** brings in the PDFs, details, tags and collections of the Zotero app on the same computer. Zotero must be open, with **Settings → Advanced → Allow other applications on this computer to communicate with Zotero** on. Nothing in Zotero is changed. Importing again updates without duplicates and keeps your edits.
 - **Tools:** merge, split or extract pages, reorder, rotate and delete pages, place a drawn or typed signature, and save a PDF's text as Markdown.
 

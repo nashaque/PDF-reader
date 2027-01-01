@@ -121,7 +121,13 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
 .tool-comment .textLayer { pointer-events: none; }
 .selection-menu { position: absolute; z-index: 5; display: flex; flex-wrap: wrap; width: max-content; max-width: calc(100% - 8px); gap: 4px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); white-space: nowrap; }
 .selection-menu button:not(.swatch) { min-width: 32px; padding: 4px 6px; }
-.selection-menu .menu button { padding: 4px 10px; }
+.selection-menu .more > button { min-width: 22px; padding: 4px; }
+.selection-menu .menu button:not(.swatch) { padding: 4px 10px; }
+.selection-menu .menu { min-width: 0; }
+.selection-menu .menu:has(.swatch) { right: auto; left: -36px; padding: 6px; }
+.selection-menu .menu .swatches { gap: 2px; }
+.selection-menu .menu .swatch { border-color: var(--muted); }
+.selection-menu.up .menu { top: auto; bottom: calc(100% + 4px); }
 .selection-menu button > .icon:only-child { margin: 0; }
 .tool-hint { position: absolute; bottom: 8px; left: 50%; translate: -50% 0; margin: 0; padding: 4px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; z-index: 5; }
 
