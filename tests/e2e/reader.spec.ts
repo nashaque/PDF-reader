@@ -130,6 +130,17 @@ test('page and zoom are remembered, separately for each view mode', async ({ pag
   await page.getByRole('button', { name: 'Single' }).click();
   await expect(zoom.locator('option:checked')).toHaveText(chosen);
 
+  // Writing to the database takes a moment; a reload must not cut it off.
+  await expect.poll(() => page.evaluate(() => new Promise((resolve) => {
+    const request = indexedDB.open('pdf-reader');
+    request.onsuccess = () => {
+      const all = request.result.transaction('docs').objectStore('docs').getAll();
+      all.onsuccess = () => {
+        resolve(all.result[0].viewMode);
+        request.result.close();
+      };
+    };
+  }))).toBe('reader');
   await page.reload();
   await page.getByRole('button', { name: 'Open sample.pdf' }).click();
   await expect(number).toHaveValue('4');

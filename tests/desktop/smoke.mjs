@@ -300,25 +300,38 @@ try {
     execFileSync('qpdf', ['--check', signed], { stdio: 'pipe' });
   });
 
-  await step('a second launch hands its file to the running window', async () => {
+  await step('a second launch opens its file in a new tab of the running window', async () => {
     const second = spawn(app, [join(docs, 'large.pdf')], { env, cwd: home, stdio: 'ignore' });
     const exited = new Promise((r) => second.on('exit', r));
     await until('the file in the first window', async () => (await text('.reader .title')).includes('large.pdf'));
+    if ((await count('.doc-tab')) < 2) throw new Error('the file did not get a tab of its own');
     if ((await Promise.race([exited, sleep(5000).then(() => 'still running')])) === 'still running') {
       second.kill();
       throw new Error('the second process kept running');
     }
   });
 
-  await step('closing with unsaved notes asks first', async () => {
+  await step('closing with unsaved notes in a background tab asks first', async () => {
     await until('comments button', () => js(`const b = [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('Comments')); b?.click(); return !!b;`));
     await press('Comment on this page');
-    await until('unsaved marker', async () => (await count('.dirty')) === 1);
+    await until('unsaved marker', async () => (await count('.reader .title .dirty')) === 1);
+    // Bring another tab to the front: the window must still ask about this one.
+    await press('sample.pdf');
+    await until('sample in front', async () => (await text('.reader .title')).includes('sample.pdf'));
     await js(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' })`);
     await until('the question', async () => (await text('dialog.modal')).includes('not yet written'));
     await press('Cancel');
     await sleep(500);
     if ((await count('.reader')) !== 1) throw new Error('the window closed despite Cancel');
+  });
+
+  await step('"Save and close" saves the background tab before closing', async () => {
+    const file = join(docs, 'large.pdf');
+    const before = await annotationsInFile(file);
+    await js(`window.__TAURI_INTERNALS__.invoke('plugin:window|close', { label: 'main' })`);
+    await until('the question', async () => (await text('dialog.modal')).includes('large.pdf'));
+    await press('Save and close');
+    await until('the comment in the file', async () => (await annotationsInFile(file)) === before + 1, 60000);
   });
 
   await step('a 500-page document opens and stays light', async () => {

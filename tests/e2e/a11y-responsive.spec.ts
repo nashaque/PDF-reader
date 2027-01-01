@@ -19,7 +19,8 @@ const clipped = (page: Page) =>
     [...document.querySelectorAll<HTMLElement>('nav button, .toolbar button, .toolbar select, .toolbar input, .panel button, .tool button')]
       .filter((el) => {
         const r = el.getBoundingClientRect();
-        return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1);
+        // The tab strip scrolls sideways, so a tab may be out of view there.
+        return !el.closest('.doc-tabs') && r.width > 0 && (r.right > innerWidth + 1 || r.left < -1);
       })
       .map((el) => el.textContent || el.getAttribute('aria-label')),
   );
@@ -33,6 +34,12 @@ for (const size of SIZES) {
     await openFile(page, 'sample');
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     expect(await clipped(page)).toEqual([]);
+    // With several tabs the strip scrolls rather than stretching the window.
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await (await chooser).setFiles(['second', 'rotated', 'large'].map((n) => `tests/fixtures/${n}.pdf`));
+    await expect(page.locator('.reader .title')).toContainText('second.pdf');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
     // There must still be room to read.
     const viewer = (await page.locator('.viewport').boundingBox())!;
     expect(viewer.height).toBeGreaterThan(size.height * 0.4);

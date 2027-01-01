@@ -187,6 +187,15 @@ input[type='radio'], input[type='checkbox'] { min-height: 0; margin: 0 4px 0 0; 
   @page { margin: 0; }
 }
 
+.doc-tabs { display: flex; flex: none; gap: 2px; overflow-x: auto; padding: 4px 8px 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.doc-tab { display: flex; flex: 0 1 220px; min-width: 120px; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; }
+.doc-tab.front { background: var(--paper); box-shadow: inset 0 3px 0 var(--accent); }
+.doc-tab button { border: 0; background: none; color: var(--text); }
+.doc-tab .name { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; text-align: left; }
+.doc-tab.front .name { font-weight: 600; }
+.doc-tab .name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tab .close { padding: 4px 8px; }
+
 .all-notes { flex: 1; overflow: auto; padding: 12px; }
 .all-notes > * { max-width: 800px; margin-inline: auto; }
 .all-notes-bar { display: flex; flex-wrap: wrap; gap: 8px; }

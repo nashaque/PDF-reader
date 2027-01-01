@@ -113,3 +113,10 @@ Export and "copy without notes pad" moved into a "⋯" menu in the Notes panel h
 - **Canvas accounting** uses the browser's live list of canvases. A separate tally was not added: pdf.js discards canvases without telling the app, so it would drift.
 - **No cached file handle.** Ranged reads only happen until the whole file has been read, a few seconds after opening. A held handle could read a replaced file's old contents, and on Windows could get in the way of replacing or moving the PDF. No Defender cost was measured.
 - **`getData()` stays.** It is pdf.js's way of taking in the whole file, after which the disk is not read again. The alternative, keeping our own copy to serve from, would cost that memory for as long as the file is open.
+
+## 2027-01-01: Tabs (0.3.0)
+
+- **Only the tab in front is loaded**, at your choice, to keep memory low. Switching reopens the file at its page, zoom and view mode; the position within the page and the search box are reset.
+- **Tabs are not restored** on the next start, also your choice.
+- **Closing the window** checks every tab and can save them one after another, stopping at the first that is not saved.
+- **Passwords** of protected files are held in memory while their tab is open, never on disk.

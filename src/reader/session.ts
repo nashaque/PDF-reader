@@ -123,6 +123,10 @@ const firstPage = () =>
 
 let latestRequest = 0;
 
+/** Passwords of open tabs, so switching back does not ask again. Memory only. */
+const passwords = new Map<string, string>();
+export const forgetPassword = (path: string) => void passwords.delete(path);
+
 /**
  * Resolves as soon as the pages can be shown; reading the notes carries on in
  * the same turn of the queue. A newer request supersedes any still waiting.
@@ -146,7 +150,7 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
     const stamp = await platform.statFile(path);
     if (!stamp) throw new Error('The file no longer exists at this location.');
     const source = new FileSource(stamp.size, (offset, length) => platform.readRange(path, offset, length));
-    const { pdf, password } = await loadPdf(source);
+    const { pdf, password } = await loadPdf(source, passwords.get(path));
     abandoned = pdf;
     const encrypted = password !== undefined || (await isEncrypted(pdf));
     const fingerprint = fingerprintOf(pdf);
@@ -157,6 +161,7 @@ async function open(path: string, shown: (ok: boolean) => void): Promise<void> {
     else await putDoc({ ...record, openedAt });
     await close();
     abandoned = undefined;
+    if (password !== undefined) passwords.set(path, password);
     notes.value = [];
     pad.value = '';
     padCursor.at = undefined;

@@ -19,12 +19,20 @@ export async function setFullscreen(on: boolean) {
   await platform.setFullscreen(on);
 }
 
+/** Opens a file in its own tab, or switches to the tab it already has. */
 export async function openInReader(path: string, page?: number) {
-  const { openDocument, updateDoc } = await import('./reader/session');
-  if (!(await openDocument(path))) return;
-  // The reader starts at the last page read, so that is how to send it somewhere.
-  if (page) updateDoc({ lastPage: page });
-  route.value = 'reader';
+  const { activate } = await import('./reader/tabs');
+  const shown = await activate(path, page);
+  if (shown) route.value = 'reader';
+  return shown;
+}
+
+/** A tab for each file, with the first in front; the rest load when visited. */
+export async function openFiles(paths: string[]) {
+  if (!paths.length) return;
+  const { addTabs } = await import('./reader/tabs');
+  addTabs(paths);
+  await openInReader(paths[0]);
 }
 
 const TABS: [Route, string][] = [

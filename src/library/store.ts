@@ -140,7 +140,9 @@ export async function forget(docId: string) {
       : '';
   if ((written || entry.doc.dirty) && !(await confirmAction(`Remove ${entry.doc.name} from the library?${warning}`, 'Remove'))) return;
   const { closeDocument, session } = await import('../reader/session');
+  const { dropTab } = await import('../reader/tabs');
   if (session.value?.doc.id === docId) await closeDocument();
+  dropTab(entry.doc.path);
   await removeDoc(docId);
   missing.delete(docId);
   await refresh();
@@ -177,6 +179,8 @@ export async function relocate(docId: string) {
   // A copy added before being located was never opened, so it holds nothing unique.
   if (other && other.id !== docId) await removeDoc(other.id);
   await patchDoc(docId, { path, name: fileName(path), categoryIds });
+  const { renameTab } = await import('../reader/tabs');
+  renameTab(doc.path, path);
   missing.delete(docId);
   await refresh();
 }

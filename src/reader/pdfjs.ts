@@ -83,7 +83,7 @@ export class FileSource extends pdfjsLib.PDFDataRangeTransport {
   }
 }
 
-export async function loadPdf(source: Uint8Array | FileSource) {
+export async function loadPdf(source: Uint8Array | FileSource, known?: string) {
   let cancelled = false;
   let password: string | undefined;
   // Destroying a task does not settle its promise, so a failed read needs its own.
@@ -102,6 +102,11 @@ export async function loadPdf(source: Uint8Array | FileSource) {
     };
   }
   task.onPassword = async (update: (p: string) => void, reason: number) => {
+    // The remembered one is tried once; if the file has changed, ask.
+    if (known !== undefined && reason === 1) {
+      password = known;
+      return update(known);
+    }
     const message = reason === 2 ? 'Incorrect password. Try again:' : 'This PDF is protected. Enter its password:';
     const entered = await promptText(message, '', 'password');
     if (entered === null) {

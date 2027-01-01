@@ -26,6 +26,7 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 
 ## Features
 
+- **Tabs:** several PDFs in one window. Only the one in front is loaded, so switching reads the file again and returns to the same page and zoom. Tabs are not restored the next time you start.
 - **Single view:** continuous scrolling or a page at a time, zoom, find, full screen. The toolbar uses icons (hover for their names); less-used actions are under **⋯**: place a comment, continuous scrolling, Save as, Print.
 - **Book view:** two-page spreads with the cover alone; one page at a time in narrow windows. View mode, zoom and last page are remembered per document.
 - **Highlights:** four colors. Click a color once to use it as a highlighter until you click it again or press Esc.
@@ -42,6 +43,8 @@ Build installers with `npm run app:build`. For UI work without the desktop shell
 |---|---|
 | Ctrl+S, Ctrl+Shift+S | Save, Save as |
 | Ctrl+P, Ctrl+F | Print, Find |
+| Ctrl+Tab, Ctrl+Shift+Tab | Next, previous tab |
+| Ctrl+W, middle-click a tab | Close the tab |
 | Ctrl +, Ctrl −, Ctrl 0 | Zoom in, out, reset |
 | H, Q | Highlight selection, quote it into the notes pad |
 | Ctrl+click on `(p. N)` in the pad | Go to that page |

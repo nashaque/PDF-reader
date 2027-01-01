@@ -1,5 +1,6 @@
 // Writing notes into the PDF file.
 import { signal } from '@preact/signals';
+import { openInReader } from '../app';
 import { docByPath, newDoc, notesFor, patchDoc, putDoc, replaceNotes, type DocRecord } from '../db/db';
 import { pdfTask } from '../pdf-write/client';
 import { fileName, platform } from '../platform';
@@ -7,6 +8,7 @@ import { alertUser, choose, confirmAction } from '../ui/dialog';
 import { flushPad, notes, pad } from './notes';
 import { documentOptions, fingerprintOf, pdfjsLib } from './pdfjs';
 import { exclusive, session, updateDoc, type Session } from './session';
+import { renameTab, tabs } from './tabs';
 
 export const saving = signal(false);
 
@@ -127,6 +129,7 @@ async function saveCopy(open: Session): Promise<boolean> {
   await replaceNotes(doc.id, notes.value);
   await replaceNotes(open.doc.id, []);
   await patchDoc(open.doc.id, { dirty: false, stamp: null, pad: '' });
+  renameTab(open.doc.path, path);
   session.value = { ...session.value!, doc };
   return true;
 }
@@ -173,19 +176,24 @@ export async function exportPad(extension: 'txt' | 'md') {
 export const save = () => saveOperation(saveInPlace);
 export const saveAs = () => saveOperation(saveCopy);
 
-/** Asked before the window closes. */
+/** Asked before the window closes, about every tab and not only the one in front. */
 export async function mayClose(): Promise<boolean> {
   await flushPad();
-  const open = session.value;
-  if (!open?.doc.dirty || open.encrypted) return true;
-  const picked = await choose(
-    `${open.doc.name} has notes or highlights that are not yet written into the PDF. They stay in the app either way.`,
-    [
-      { label: 'Cancel', value: 'cancel' },
-      { label: 'Close without saving', value: 'close' },
-      { label: 'Save and close', value: 'save', primary: true },
-    ],
-  );
-  if (picked === 'save') return save();
-  return picked === 'close';
+  const unsaved = tabs.value.filter((t) => t.dirty);
+  if (!unsaved.length) return true;
+  const what =
+    unsaved.length === 1
+      ? `${unsaved[0].name} has notes or highlights that are not yet written into the PDF.`
+      : `${unsaved.length} open PDFs have notes or highlights that are not yet written into them: ${unsaved.map((t) => t.name).join(', ')}.`;
+  const picked = await choose(`${what} They stay in the app either way.`, [
+    { label: 'Cancel', value: 'cancel' },
+    { label: 'Close without saving', value: 'close' },
+    { label: 'Save and close', value: 'save', primary: true },
+  ]);
+  if (picked !== 'save') return picked === 'close';
+  // One at a time, each in front; stop at the first that is not saved.
+  for (const { path } of unsaved) {
+    if (!(await openInReader(path)) || !(await save())) return false;
+  }
+  return true;
 }

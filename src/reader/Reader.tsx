@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { Swatches } from '../notes/shared';
 import { MoreMenu } from '../ui/menu';
 import { showToast } from '../ui/toast';
-import { fullscreen, openInReader, setFullscreen } from '../app';
+import { fullscreen, openFiles, openInReader, setFullscreen } from '../app';
 import { CommentsPanel } from '../notes/CommentsPanel';
 import { NotesPanel } from '../notes/NotesPanel';
 import { platform } from '../platform';
@@ -15,6 +15,8 @@ import { alertUser } from '../ui/dialog';
 import type { DocRecord } from '../db/db';
 import type { Note } from '../pdf-write/types';
 import { loading, pageDrawn, remember, session, updateDoc, type Session } from './session';
+import { TabBar, useTabKeys } from './TabBar';
+import { tabs } from './tabs';
 import { PdfView } from './view';
 
 const page = signal(1);
@@ -44,8 +46,7 @@ function setHighlighter(on: boolean) {
 const selectionMenu = signal<{ x: number; above: number; below: number } | null>(null);
 
 async function openFromDialog() {
-  const [path] = await platform.pickPdfs(false);
-  if (path) await openInReader(path);
+  await openFiles(await platform.pickPdfs(true));
 }
 
 const ZOOMS = [
@@ -62,16 +63,28 @@ const ZOOMS = [
 
 export default function Reader() {
   const open = session.value;
-  if (!open) {
-    return (
-      <div class="empty">
-        <p>{loading.value ? 'Opening…' : 'No document is open.'}</p>
-        <button class="primary" onClick={openFromDialog}>Open a PDF</button>
-        <p class="hint">You can also drop a PDF onto the window.</p>
-      </div>
-    );
-  }
-  return <DocumentView key={open.doc.id} open={open} />;
+  useTabKeys();
+  // Leaving the reader leaves full screen; switching tabs does not.
+  useEffect(
+    () => () => {
+      if (fullscreen.value) void setFullscreen(false);
+    },
+    [],
+  );
+  return (
+    <>
+      {!fullscreen.value && <TabBar />}
+      {open ? (
+        <DocumentView key={open.doc.id} open={open} />
+      ) : (
+        <div class="empty">
+          <p>{loading.value ? 'Opening…' : tabs.value.length ? 'Choose a tab, or open another PDF.' : 'No document is open.'}</p>
+          <button class="primary" onClick={openFromDialog}>Open a PDF</button>
+          <p class="hint">You can also drop a PDF onto the window.</p>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** The usual signs: folder, page, open book, marker, floppy disk and so on. */
@@ -292,7 +305,6 @@ function DocumentView({ open }: { open: Session }) {
       selectionMenu.value = null;
       viewRef.current = null;
       view.destroy();
-      if (fullscreen.value) void setFullscreen(false);
     };
   }, [pdf]);
 
