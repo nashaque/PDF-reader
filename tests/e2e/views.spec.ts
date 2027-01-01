@@ -173,6 +173,21 @@ test('a contents entry clicked while the PDF is still opening is followed', asyn
   await expect(page.getByLabel(/^Page number/)).toHaveValue('5');
 });
 
+test('a menu opened while the PDF is still opening stays open', async ({ page }) => {
+  await slowDown(page, 'GetPage', 1200);
+  await openFile(page, 'sample');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await (await chooser).setFiles('tests/fixtures/paper.pdf');
+  await expect(page.locator('.reader .title')).toContainText('paper.pdf');
+  await expect(page.locator('.viewer-container .page')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Tab actions' }).click();
+  await expect(page.getByRole('button', { name: 'Close all tabs' })).toBeVisible();
+  expect(await page.locator('.viewer-container .page').count()).toBe(0);
+  await expect(page.locator('.viewer-container .page').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close all tabs' })).toBeVisible();
+});
+
 test('a slow page does not pull back a reader who has moved on', async ({ page }) => {
   await slowDown(page, 'GetTextContent', 1200);
   await openFile(page, 'paper');

@@ -387,7 +387,12 @@ function DocumentView({ open }: { open: Session }) {
       pdf,
       { viewMode: doc.viewMode, pageFlow: flowOf(doc), scale: scaleOf(doc), page: doc.lastPage },
       {
-        onReady: () => containerRef.current?.focus({ preventScroll: true }),
+        onReady: () => {
+          // So that the keyboard scrolls the pages, unless it is in use already:
+          // taking it away would close an open menu or interrupt typing.
+          if (document.activeElement?.closest('input, textarea, select, [contenteditable], dialog, .more:has(.menu)')) return;
+          containerRef.current?.focus({ preventScroll: true });
+        },
         onDrawn: pageDrawn,
         onPage: (n) => {
           page.value = n;
